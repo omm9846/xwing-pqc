@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aurelion
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: aurelion/pyproject.toml
+      - name: Install project and optional test dependencies
+        run: python -m pip install -e ".[test,guard,service]"
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Run cryptographic regression campaign
+        run: python -m redteam.hammer
