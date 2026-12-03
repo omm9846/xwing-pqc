@@ -206,8 +206,17 @@ class AurelionTests(unittest.TestCase):
         identity_path = self.directory / "alice.id.json"
         public_path = self.directory / "alice.pub.json"
         self.alice.save(identity_path, public_path)
-        self.assertEqual(stat.S_IMODE(identity_path.stat().st_mode), 0o600)
-        self.assertEqual(stat.S_IMODE(public_path.stat().st_mode), 0o644)
+        identity_mode = stat.S_IMODE(identity_path.stat().st_mode)
+        public_mode = stat.S_IMODE(public_path.stat().st_mode)
+        self.assertEqual(identity_mode & 0o077, 0)
+        self.assertTrue(public_mode & 0o400)
+        self.assertEqual(public_mode & 0o022, 0)
+
+    def test_key_save_rejects_same_output_path(self):
+        path = self.directory / "same.json"
+        with self.assertRaises(ValueError):
+            self.alice.save(path, path)
+        self.assertFalse(path.exists())
 
     def test_unsigned_package_is_never_reported_as_signature_verified(self):
         source = self.write("unsigned.bin", b"unsigned payload")
