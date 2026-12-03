@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environments
+.venv/
+venv/
+env/
+
+# Secrets and generated identities
+*.id.json
+*.identity.json
+*.seed
+*.pem
+*.key
+
+# Generated encrypted packages and test artifacts
+*.aurelion
+*.xwing
+*.out
