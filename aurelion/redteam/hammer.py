@@ -20,7 +20,6 @@ WHITELIST = (
     fmt.AuthenticationError,
     fmt.NoRecipientError,
     fmt.SignatureError,
-    ValueError,
 )
 
 
@@ -69,7 +68,7 @@ def craft(message_id, commitment, flags, aad_bytes, stanzas, chunk_size, payload
 class Campaign:
     def __init__(self, seed=0):
         self.seed = seed
-        self.temporary = tempfile.TemporaryDirectory(prefix="aurelion-redteam-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="xwing-redteam-")
         self.root = Path(self.temporary.name)
         derive = lambda tag: hashlib.sha256(f"aurelion-{seed}-{tag}".encode()).digest()
         self.identities = [KeyPair.from_seed_bytes(derive(f"recipient-{i}")) for i in range(4)]
@@ -78,7 +77,7 @@ class Campaign:
         self.other_signer = SignKeyPair.from_seed_bytes(derive("signer-bad"))
         self.results = []
         self.counter = 0
-        self.base = self.make_package("base", b"AURELION REDTEAM BASELINE" * 10)
+        self.base = self.make_package("base", b"XWING REDTEAM BASELINE" * 10)
         self.signed = self.make_package(
             "signed", b"SIGNED PAYLOAD" * 10, signer=self.signer
         )
