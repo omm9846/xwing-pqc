@@ -34,7 +34,14 @@ class Recipient:
             if not isinstance(key_id, (bytes, bytearray)) or len(key_id) != fmt.KEY_ID_SIZE:
                 raise ValueError("recipient key id must be exactly 16 bytes")
             key_id = bytes(key_id)
+        if passphrase is not None:
+            if not isinstance(passphrase, str) or not passphrase:
+                raise ValueError("passphrase must be a non-empty string")
+            if len(passphrase.encode("utf-8")) > 1024:
+                raise ValueError("passphrase is too long")
         if public_key is not None:
+            if key_id is not None and key_id != keys.key_id(public_key.public_bytes()):
+                raise ValueError("public-key recipient id must match its key fingerprint")
             self.public_key = public_key
             self.passphrase = None
             self.key_id = key_id if key_id is not None else keys.key_id(public_key.public_bytes())
@@ -293,6 +300,13 @@ def decrypt(
     input, output, identity=None, passphrase=None, verify_public_key=None,
     passphrase_key_id=None,
 ):
+    if (identity is None) == (passphrase is None):
+        raise fmt.NoRecipientError("provide exactly one identity or passphrase")
+    if passphrase is not None:
+        if not isinstance(passphrase, str) or not passphrase:
+            raise ValueError("passphrase must be a non-empty string")
+        if len(passphrase.encode("utf-8")) > 1024:
+            raise ValueError("passphrase is too long")
     _ensure_distinct(input, output)
     with open(os.fspath(input), "rb") as source:
         header = fmt.parse_header(source)
