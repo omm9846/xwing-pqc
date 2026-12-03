@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aurelion-pqc"
+version = "0.1.0"
+description = "Experimental recipient-based encrypted packages using hybrid post-quantum key establishment"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "cryptography>=50,<52",
+  "argon2-cffi>=23",
+  "cbor2>=5.4",
+]
+
+[project.optional-dependencies]
+guard = [
+  "numpy>=2",
+  "scikit-learn>=1.5",
+  "joblib>=1.4",
+]
+service = [
+  "Flask>=3,<4",
+]
+test = [
+  "pytest>=8",
+  "hypothesis>=6",
+]
+dev = [
+  "pytest>=8",
+  "hypothesis>=6",
+  "ruff>=0.8",
+]
+
+[project.scripts]
+aurelion = "aurelion.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "."}
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["aurelion*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
