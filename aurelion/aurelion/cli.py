@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import sys
+from getpass import getpass
 
 from . import core, format as fmt, keys
 
