@@ -22,6 +22,9 @@ guard = [
 ]
 service = [
   "Flask>=3,<4",
+  "numpy>=2",
+  "scikit-learn>=1.5",
+  "joblib>=1.4",
 ]
 test = [
   "pytest>=8",
@@ -45,3 +48,6 @@ include = ["aurelion*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+aurelion = ["models/*.joblib"]
