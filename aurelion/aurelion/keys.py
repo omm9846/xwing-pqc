@@ -36,13 +36,13 @@ def signer_key_id(public_bytes):
     return hashlib.sha256(public_bytes).digest()[: fmt.SIGNER_KEY_ID_SIZE]
 
 
-def _write_json(path, payload):
+def _write_json(path, payload, mode=0o600):
     target = os.fspath(path)
     # Private identity files contain raw key seeds. Create them atomically with
     # owner-only permissions on POSIX systems; Windows ACLs still need separate
     # deployment hardening.
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-    descriptor = os.open(target, flags, 0o600)
+    descriptor = os.open(target, flags, mode)
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(payload, handle, sort_keys=True, indent=2)
@@ -104,6 +104,7 @@ class KeyPair:
                 "suite": fmt.SUITE_XWING_AES256GCM,
                 "public": _encode(public_bytes),
             },
+            mode=0o644,
         )
 
 
