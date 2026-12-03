@@ -30,14 +30,18 @@ class Recipient:
     def __init__(self, public_key=None, passphrase=None, key_id=None):
         if (public_key is None) == (passphrase is None):
             raise ValueError("recipient needs exactly one of public_key or passphrase")
+        if key_id is not None:
+            if not isinstance(key_id, (bytes, bytearray)) or len(key_id) != fmt.KEY_ID_SIZE:
+                raise ValueError("recipient key id must be exactly 16 bytes")
+            key_id = bytes(key_id)
         if public_key is not None:
             self.public_key = public_key
             self.passphrase = None
-            self.key_id = key_id or keys.key_id(public_key.public_bytes())
+            self.key_id = key_id if key_id is not None else keys.key_id(public_key.public_bytes())
         else:
             self.public_key = None
             self.passphrase = passphrase
-            self.key_id = key_id or os.urandom(fmt.KEY_ID_SIZE)
+            self.key_id = key_id if key_id is not None else os.urandom(fmt.KEY_ID_SIZE)
 
     @classmethod
     def from_public_bytes(cls, public_bytes, key_id=None):
@@ -161,6 +165,9 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
         raise ValueError("at least one recipient is required")
     if len(recipients) > fmt.MAX_STANZAS:
         raise ValueError("too many recipients")
+    recipient_ids = [recipient.key_id for recipient in recipients]
+    if len(set(recipient_ids)) != len(recipient_ids):
+        raise ValueError("recipient key ids must be unique")
     if isinstance(aad, fmt.AAD):
         aad = fmt.AAD(aad)
     elif aad is None:
@@ -186,6 +193,9 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
     chunk_count = 1 if payload_len == 0 else (payload_len + chunk_size - 1) // chunk_size
 
     with open(os.fspath(input), "rb") as source:
+        initial_stat = os.fstat(source.fileno())
+        if initial_stat.st_size != payload_len:
+            raise fmt.FormatError("input changed before encryption")
         with _atomic_output(output) as destination:
             destination.write(header)
             for index in range(chunk_count):
@@ -201,6 +211,19 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
                 )
                 destination.write(ciphertext)
                 ciphertext_hasher.update(ciphertext)
+            if source.read(1):
+                raise fmt.FormatError("input changed during encryption")
+            final_stat = os.fstat(source.fileno())
+            initial_identity = (
+                initial_stat.st_dev, initial_stat.st_ino, initial_stat.st_size,
+                initial_stat.st_mtime_ns, initial_stat.st_ctime_ns,
+            )
+            final_identity = (
+                final_stat.st_dev, final_stat.st_ino, final_stat.st_size,
+                final_stat.st_mtime_ns, final_stat.st_ctime_ns,
+            )
+            if final_identity != initial_identity:
+                raise fmt.FormatError("input changed during encryption")
             if signer is not None:
                 signature = signer.sign(
                     SIG_DOMAIN + header_digest + ciphertext_hasher.digest()
@@ -215,7 +238,7 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
     return {"message_id": message_id.hex(), "payload_len": payload_len, "signed": signer is not None}
 
 
-def _select_stanza(header, identity, passphrase):
+def _select_stanza(header, identity, passphrase, passphrase_key_id=None):
     if identity is not None:
         wanted = identity.key_id()
         matches = [
@@ -228,8 +251,14 @@ def _select_stanza(header, identity, passphrase):
         return matches[0]
     if passphrase is not None:
         matches = [stanza for stanza in header.stanzas if stanza.kind == fmt.STANZA_PASSPHRASE]
+        if passphrase_key_id is not None:
+            if not isinstance(passphrase_key_id, (bytes, bytearray)) or len(passphrase_key_id) != fmt.KEY_ID_SIZE:
+                raise ValueError("passphrase recipient key id must be exactly 16 bytes")
+            matches = [stanza for stanza in matches if stanza.key_id == bytes(passphrase_key_id)]
         if not matches:
-            raise fmt.NoRecipientError("package has no passphrase recipient")
+            raise fmt.NoRecipientError("no matching passphrase recipient")
+        if len(matches) > 1:
+            raise fmt.NoRecipientError("package has multiple passphrase recipients; select one by key id")
         return matches[0]
     raise fmt.NoRecipientError("an identity or passphrase is required")
 
@@ -260,7 +289,10 @@ def _recover_dek(header, stanza, identity, passphrase):
     return bytearray(dek)
 
 
-def decrypt(input, output, identity=None, passphrase=None, verify_public_key=None):
+def decrypt(
+    input, output, identity=None, passphrase=None, verify_public_key=None,
+    passphrase_key_id=None,
+):
     _ensure_distinct(input, output)
     with open(os.fspath(input), "rb") as source:
         header = fmt.parse_header(source)
@@ -271,11 +303,11 @@ def decrypt(input, output, identity=None, passphrase=None, verify_public_key=Non
             fmt.trailer_length(MLDSA65_SIGNATURE_SIZE) if header.signed else 0
         )
         expected_size = header.header_end + expected_ct_len + expected_trailer
-        actual_size = os.path.getsize(os.fspath(input))
+        actual_size = os.fstat(source.fileno()).st_size
         if actual_size != expected_size:
             raise fmt.FormatError("package length mismatch or trailing bytes")
 
-        stanza = _select_stanza(header, identity, passphrase)
+        stanza = _select_stanza(header, identity, passphrase, passphrase_key_id)
         dek = _recover_dek(header, stanza, identity, passphrase)
         if not hmac.compare_digest(_commit(dek), header.commitment):
             raise fmt.AuthenticationError("authentication failed")
@@ -338,7 +370,7 @@ def decrypt(input, output, identity=None, passphrase=None, verify_public_key=Non
         "payload_len": header.payload_len,
         "signed": header.signed,
         "signer_key_id": signer_id.hex() if signer_id is not None else None,
-        "verified": verify_public_key is not None,
+        "verified": header.signed,
     }
 
 
