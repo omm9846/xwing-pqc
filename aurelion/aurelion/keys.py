@@ -88,24 +88,40 @@ class KeyPair:
         return key_id(self.public_bytes())
 
     def save(self, identity_path, public_path):
+        identity_target = os.path.abspath(os.fspath(identity_path))
+        public_target = os.path.abspath(os.fspath(public_path))
+        if identity_target == public_target:
+            raise ValueError("private identity and public key paths must differ")
+        if os.path.lexists(identity_target) or os.path.lexists(public_target):
+            raise FileExistsError("refusing to overwrite an existing key file")
+
         public_bytes = self.public_bytes()
         _write_json(
-            identity_path,
+            identity_target,
             {
                 "type": IDENTITY_TYPE,
                 "seed": _encode(self.seed()),
                 "public": _encode(public_bytes),
             },
         )
-        _write_json(
-            public_path,
-            {
-                "type": RECIPIENT_TYPE,
-                "suite": fmt.SUITE_XWING_AES256GCM,
-                "public": _encode(public_bytes),
-            },
-            mode=0o644,
-        )
+        try:
+            _write_json(
+                public_target,
+                {
+                    "type": RECIPIENT_TYPE,
+                    "suite": fmt.SUITE_XWING_AES256GCM,
+                    "public": _encode(public_bytes),
+                },
+                mode=0o644,
+            )
+        except BaseException:
+            # Do not leave a newly-created private identity behind when its
+            # corresponding public-key file could not be created.
+            try:
+                os.unlink(identity_target)
+            except OSError:
+                pass
+            raise
 
 
 class SignKeyPair:
@@ -136,20 +152,34 @@ class SignKeyPair:
         return signer_key_id(self.public_bytes())
 
     def save(self, identity_path, public_path):
+        identity_target = os.path.abspath(os.fspath(identity_path))
+        public_target = os.path.abspath(os.fspath(public_path))
+        if identity_target == public_target:
+            raise ValueError("private signing identity and public key paths must differ")
+        if os.path.lexists(identity_target) or os.path.lexists(public_target):
+            raise FileExistsError("refusing to overwrite an existing key file")
+
         public_bytes = self.public_bytes()
         _write_json(
-            identity_path,
+            identity_target,
             {
                 "type": SIGN_IDENTITY_TYPE,
                 "seed": _encode(self.seed()),
                 "public": _encode(public_bytes),
             },
         )
-        _write_json(
-            public_path,
-            {"type": SIGNER_TYPE, "public": _encode(public_bytes)},
-            mode=0o644,
-        )
+        try:
+            _write_json(
+                public_target,
+                {"type": SIGNER_TYPE, "public": _encode(public_bytes)},
+                mode=0o644,
+            )
+        except BaseException:
+            try:
+                os.unlink(identity_target)
+            except OSError:
+                pass
+            raise
 
 
 def load_identity(path):
