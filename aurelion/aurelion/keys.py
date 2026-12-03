@@ -148,6 +148,7 @@ class SignKeyPair:
         _write_json(
             public_path,
             {"type": SIGNER_TYPE, "public": _encode(public_bytes)},
+            mode=0o644,
         )
 
 
