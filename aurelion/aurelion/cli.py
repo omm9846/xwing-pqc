@@ -25,7 +25,10 @@ def build_parser():
 
     encrypt = commands.add_parser("encrypt", help="encrypt a package")
     encrypt.add_argument("-r", "--recipient", action="append", default=[], help="recipient public key JSON")
-    encrypt.add_argument("-p", "--passphrase", action="append", default=[], help="passphrase recipient")
+    encrypt.add_argument(
+        "-p", "--passphrase", action="count", default=0,
+        help="add a passphrase recipient (the passphrase is prompted securely)",
+    )
     encrypt.add_argument("--sign", help="signing identity JSON")
     encrypt.add_argument("--aad", action="append", default=[], help="extra metadata as name=value")
     encrypt.add_argument("-i", "--input", required=True)
@@ -35,7 +38,14 @@ def build_parser():
     decrypt = commands.add_parser("decrypt", help="decrypt a package")
     decrypt.add_argument("-i", "--input", required=True)
     decrypt.add_argument("-I", "--identity", help="X-Wing identity JSON")
-    decrypt.add_argument("-p", "--passphrase", help="passphrase")
+    decrypt.add_argument(
+        "-p", "--passphrase", action="store_true",
+        help="prompt for a passphrase recipient",
+    )
+    decrypt.add_argument(
+        "--passphrase-recipient-id",
+        help="16-byte recipient key ID in hexadecimal (for packages with multiple passphrases)",
+    )
     decrypt.add_argument("--verify", help="signer public key JSON")
     decrypt.add_argument("--guard", action="store_true", help="screen package with the ML guard first")
     decrypt.add_argument("-o", "--output", required=True)
@@ -69,7 +79,9 @@ def _run(arguments):
         if not arguments.recipient and not arguments.passphrase:
             raise ValueError("at least one recipient is required")
         recipients = [core.Recipient.from_public_bytes(keys.load_recipient(path).public_bytes()) for path in arguments.recipient]
-        recipients.extend(core.Recipient.from_passphrase(value) for value in arguments.passphrase)
+        for index in range(arguments.passphrase):
+            value = getpass(f"Passphrase recipient {index + 1}: ")
+            recipients.append(core.Recipient.from_passphrase(value))
         signer = keys.load_sign_identity(arguments.sign) if arguments.sign else None
         aad = fmt.AAD.from_pairs(arguments.aad)
         return core.encrypt(
@@ -89,13 +101,19 @@ def _run(arguments):
             if screening["rejected"]:
                 raise ValueError("guard rejected package: " + ", ".join(screening["reasons"]))
         identity = keys.load_identity(arguments.identity) if arguments.identity else None
+        passphrase = getpass("Package passphrase: ") if arguments.passphrase else None
+        passphrase_key_id = (
+            bytes.fromhex(arguments.passphrase_recipient_id)
+            if arguments.passphrase_recipient_id else None
+        )
         verifier = keys.load_signer_public(arguments.verify) if arguments.verify else None
         return core.decrypt(
             input=arguments.input,
             output=arguments.output,
             identity=identity,
-            passphrase=arguments.passphrase,
+            passphrase=passphrase,
             verify_public_key=verifier,
+            passphrase_key_id=passphrase_key_id,
         )
 
     if arguments.command == "inspect":
