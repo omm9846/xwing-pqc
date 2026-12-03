@@ -161,6 +161,14 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
         raise ValueError("at least one recipient is required")
     if len(recipients) > fmt.MAX_STANZAS:
         raise ValueError("too many recipients")
+    # Reject ambiguous identities before doing any expensive KEM/Argon2 work.
+    recipient_ids = []
+    for recipient in recipients:
+        if not isinstance(recipient.key_id, bytes) or len(recipient.key_id) != fmt.KEY_ID_SIZE:
+            raise ValueError("recipient key id has invalid length")
+        recipient_ids.append(recipient.key_id)
+    if len(set(recipient_ids)) != len(recipient_ids):
+        raise ValueError("duplicate recipient key id")
     if isinstance(aad, fmt.AAD):
         aad = fmt.AAD(aad)
     elif aad is None:
@@ -338,7 +346,8 @@ def decrypt(input, output, identity=None, passphrase=None, verify_public_key=Non
         "payload_len": header.payload_len,
         "signed": header.signed,
         "signer_key_id": signer_id.hex() if signer_id is not None else None,
-        "verified": verify_public_key is not None,
+        # True only when a signature was present and successfully verified.
+        "verified": bool(header.signed and verify_public_key is not None),
     }
 
 
