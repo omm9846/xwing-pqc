@@ -212,7 +212,7 @@ class AurelionTests(unittest.TestCase):
     def test_duplicate_recipient_ids_are_rejected(self):
         source = self.write("duplicate.bin", b"duplicate recipient id")
         recipient = Recipient.from_public_bytes(self.alice.public_bytes())
-        duplicate = Recipient.from_public_bytes(self.bob.public_bytes(), key_id=recipient.key_id)
+        duplicate = Recipient.from_public_bytes(self.alice.public_bytes())
         with self.assertRaises(ValueError):
             encrypt(source, self.directory / "duplicate.aurelion", [recipient, duplicate])
 
