@@ -44,7 +44,7 @@ package-dir = {"" = "."}
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["aurelion*"]
+include = ["aurelion*", "service*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
