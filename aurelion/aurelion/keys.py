@@ -38,11 +38,21 @@ def signer_key_id(public_bytes):
 
 def _write_json(path, payload):
     target = os.fspath(path)
-    if os.path.exists(target):
-        raise FileExistsError(target)
-    with open(target, "x", encoding="utf-8", newline="\n") as handle:
-        json.dump(payload, handle, sort_keys=True, indent=2)
-        handle.write("\n")
+    # Private identity files contain raw key seeds. Create them atomically with
+    # owner-only permissions on POSIX systems; Windows ACLs still need separate
+    # deployment hardening.
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    descriptor = os.open(target, flags, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(payload, handle, sort_keys=True, indent=2)
+            handle.write("\n")
+    except BaseException:
+        try:
+            os.unlink(target)
+        except OSError:
+            pass
+        raise
 
 
 def _read_json(path):
