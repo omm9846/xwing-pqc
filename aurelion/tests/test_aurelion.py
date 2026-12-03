@@ -199,6 +199,38 @@ class AurelionTests(unittest.TestCase):
         with self.assertRaises(fmt.AuthenticationError):
             decrypt(package, self.directory / "commit.out", identity=self.alice)
 
+    def test_unsigned_package_is_never_reported_as_signature_verified(self):
+        source = self.write("unsigned.bin", b"unsigned payload")
+        package = self.directory / "unsigned.aurelion"
+        encrypt(source, package, [Recipient.from_public_bytes(self.alice.public_bytes())])
+        result = decrypt(
+            package, self.directory / "unsigned.out", identity=self.alice,
+            verify_public_key=self.signer.public_key(),
+        )
+        self.assertFalse(result["verified"])
+
+    def test_duplicate_recipient_ids_are_rejected(self):
+        source = self.write("duplicate.bin", b"duplicate recipient id")
+        recipient = Recipient.from_public_bytes(self.alice.public_bytes())
+        duplicate = Recipient.from_public_bytes(self.bob.public_bytes(), key_id=recipient.key_id)
+        with self.assertRaises(ValueError):
+            encrypt(source, self.directory / "duplicate.aurelion", [recipient, duplicate])
+
+    def test_multiple_passphrase_recipients_require_selection(self):
+        source = self.write("multi-pass.bin", b"passphrase selection")
+        first = Recipient.from_passphrase("first passphrase")
+        second = Recipient.from_passphrase("second passphrase")
+        package = self.directory / "multi-pass.aurelion"
+        encrypt(source, package, [first, second])
+        with self.assertRaises(fmt.NoRecipientError):
+            decrypt(package, self.directory / "ambiguous.out", passphrase="second passphrase")
+        result = decrypt(
+            package, self.directory / "selected.out",
+            passphrase="second passphrase", passphrase_key_id=second.key_id,
+        )
+        self.assertEqual((self.directory / "selected.out").read_bytes(), b"passphrase selection")
+        self.assertFalse(result["verified"])
+
     def test_aad_rejects_duplicates_and_nonStrings(self):
         with self.assertRaises(ValueError):
             AAD.from_pairs(["a=1", "a=2"])
