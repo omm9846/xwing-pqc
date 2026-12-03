@@ -43,9 +43,9 @@ def _write_json(path, payload, private=False):
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     descriptor = os.open(target, flags, 0o600 if private else 0o644)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\\n") as handle:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(payload, handle, sort_keys=True, indent=2)
-            handle.write("\\n")
+            handle.write("\n")
     except BaseException:
         try:
             os.unlink(target)
