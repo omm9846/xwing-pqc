@@ -8,8 +8,8 @@ from . import core, format as fmt, keys
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        prog="aurelion",
-        description="AURELION: hybrid post-quantum package encryption, research-grade",
+        prog="xwing",
+        description="XWing: hybrid post-quantum package encryption (research prototype)",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -37,6 +37,8 @@ def build_parser():
     decrypt.add_argument("-I", "--identity", help="X-Wing identity JSON")
     decrypt.add_argument("-p", "--passphrase", help="passphrase")
     decrypt.add_argument("--verify", help="signer public key JSON")
+    decrypt.add_argument("--require-signature", action="store_true", help="reject unsigned packages")
+    decrypt.add_argument("--passphrase-recipient-id", help="hex key id shown by xwing inspect; required when multiple passphrase recipients exist")
     decrypt.add_argument("--guard", action="store_true", help="screen package with the ML guard first")
     decrypt.add_argument("-o", "--output", required=True)
 
@@ -96,6 +98,8 @@ def _run(arguments):
             identity=identity,
             passphrase=arguments.passphrase,
             verify_public_key=verifier,
+            passphrase_key_id=(bytes.fromhex(arguments.passphrase_recipient_id) if arguments.passphrase_recipient_id else None),
+            require_signature=arguments.require_signature,
         )
 
     if arguments.command == "inspect":
@@ -120,22 +124,22 @@ def main(argv=None):
     try:
         result = _run(arguments)
     except fmt.UnsupportedSuiteError:
-        print("aurelion: unsupported suite", file=sys.stderr)
+        print("xwing: unsupported suite", file=sys.stderr)
         return 3
     except fmt.FormatError:
-        print("aurelion: package format error", file=sys.stderr)
+        print("xwing: package format error", file=sys.stderr)
         return 2
     except fmt.NoRecipientError:
-        print("aurelion: no matching recipient", file=sys.stderr)
+        print("xwing: no matching recipient", file=sys.stderr)
         return 4
     except fmt.AuthenticationError:
-        print("aurelion: authentication failed", file=sys.stderr)
+        print("xwing: authentication failed", file=sys.stderr)
         return 5
     except fmt.SignatureError:
-        print("aurelion: signature verification failed", file=sys.stderr)
+        print("xwing: signature verification failed", file=sys.stderr)
         return 6
     except (OSError, ValueError) as error:
-        print("aurelion: " + str(error), file=sys.stderr)
+        print("xwing: " + str(error), file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
