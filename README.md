@@ -60,7 +60,7 @@ For packages with multiple passphrase recipients, inspect the package and select
 Run the deterministic mutation campaign from the project directory:
 
 ```bash
-PYTHONPATH=. python -m aurelion.redteam.hammer
+PYTHONPATH=. python -m redteam.hammer
 ```
 
 A passing local test or mutation campaign is not proof of cryptographic security. Add independent test vectors, coverage-guided fuzzing, cross-implementation interoperability tests, and third-party review before any production claim.
