@@ -1,3 +1,5 @@
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -198,6 +200,14 @@ class AurelionTests(unittest.TestCase):
         package.write_bytes(data)
         with self.assertRaises(fmt.AuthenticationError):
             decrypt(package, self.directory / "commit.out", identity=self.alice)
+
+    @unittest.skipIf(os.name == "nt", "POSIX file mode semantics")
+    def test_private_seed_permissions_and_public_key_permissions(self):
+        identity_path = self.directory / "alice.id.json"
+        public_path = self.directory / "alice.pub.json"
+        self.alice.save(identity_path, public_path)
+        self.assertEqual(stat.S_IMODE(identity_path.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(public_path.stat().st_mode), 0o644)
 
     def test_unsigned_package_is_never_reported_as_signature_verified(self):
         source = self.write("unsigned.bin", b"unsigned payload")
