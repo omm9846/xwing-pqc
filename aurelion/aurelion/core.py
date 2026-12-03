@@ -223,7 +223,7 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
     return {"message_id": message_id.hex(), "payload_len": payload_len, "signed": signer is not None}
 
 
-def _select_stanza(header, identity, passphrase):
+def _select_stanza(header, identity, passphrase, passphrase_key_id=None):
     if identity is not None:
         wanted = identity.key_id()
         matches = [
@@ -238,6 +238,15 @@ def _select_stanza(header, identity, passphrase):
         matches = [stanza for stanza in header.stanzas if stanza.kind == fmt.STANZA_PASSPHRASE]
         if not matches:
             raise fmt.NoRecipientError("package has no passphrase recipient")
+        if passphrase_key_id is None:
+            if len(matches) != 1:
+                raise fmt.NoRecipientError(
+                    "multiple passphrase recipients; specify a recipient key id"
+                )
+            return matches[0]
+        matches = [stanza for stanza in matches if stanza.key_id == passphrase_key_id]
+        if not matches:
+            raise fmt.NoRecipientError("no passphrase recipient with that key id")
         return matches[0]
     raise fmt.NoRecipientError("an identity or passphrase is required")
 
@@ -268,12 +277,15 @@ def _recover_dek(header, stanza, identity, passphrase):
     return bytearray(dek)
 
 
-def decrypt(input, output, identity=None, passphrase=None, verify_public_key=None):
+def decrypt(input, output, identity=None, passphrase=None, verify_public_key=None,
+            passphrase_key_id=None, require_signature=False):
     _ensure_distinct(input, output)
     with open(os.fspath(input), "rb") as source:
         header = fmt.parse_header(source)
         if header.signed and verify_public_key is None:
             raise fmt.SignatureError("signed package requires a verifier")
+        if require_signature and not header.signed:
+            raise fmt.SignatureError("package signature is required")
         expected_ct_len = fmt.ciphertext_length(header.payload_len, header.chunk_size)
         expected_trailer = (
             fmt.trailer_length(MLDSA65_SIGNATURE_SIZE) if header.signed else 0
@@ -283,7 +295,7 @@ def decrypt(input, output, identity=None, passphrase=None, verify_public_key=Non
         if actual_size != expected_size:
             raise fmt.FormatError("package length mismatch or trailing bytes")
 
-        stanza = _select_stanza(header, identity, passphrase)
+        stanza = _select_stanza(header, identity, passphrase, passphrase_key_id)
         dek = _recover_dek(header, stanza, identity, passphrase)
         if not hmac.compare_digest(_commit(dek), header.commitment):
             raise fmt.AuthenticationError("authentication failed")
