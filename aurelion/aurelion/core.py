@@ -14,12 +14,14 @@ from cryptography.hazmat.primitives import hashes
 from . import format as fmt
 from . import keys
 from .xwing import XWingPublicKey
+from .image_context import fingerprint_file as _image_context_fingerprint
 
 SIG_DOMAIN = b"\x01" + b"aurelion-sig-v1"
 WRAP_INFO = b"aurelion/wrap/v1"
 PAYLOAD_INFO = b"aurelion/payload/v1"
 HEADER_INFO = b"aurelion/header-mac/v1"
 COMMIT_INFO = b"aurelion/keycommit/v1"
+IMAGE_CONTEXT_AAD_KEY = "xwing_image_context_v1"
 ARGON2_MEMORY = 65536
 ARGON2_TIME = 3
 ARGON2_PARALLELISM = 1
@@ -107,13 +109,16 @@ def _chunk_aad(header_digest, index, payload_len, chunk_size):
     )
 
 
-def _wrap_info(stanza):
+def _wrap_info(stanza, image_context=None):
     if stanza.kind == fmt.STANZA_XWING:
-        return WRAP_INFO + b"X" + stanza.key_id + stanza.kem_ct
+        info = WRAP_INFO + b"X" + stanza.key_id + stanza.kem_ct
+        if image_context is not None:
+            info += b"I" + bytes.fromhex(image_context)
+        return info
     return WRAP_INFO + b"P" + stanza.key_id + stanza.salt
 
 
-def _make_stanzas(recipients, message_id, dek):
+def _make_stanzas(recipients, message_id, dek, image_context=None):
     stanzas = []
     for recipient in recipients:
         if recipient.public_key is not None:
@@ -124,7 +129,7 @@ def _make_stanzas(recipients, message_id, dek):
                 kem_ct=kem_ct,
                 wrap_nonce=bytes(fmt.NONCE_SIZE),
             )
-            wrap_key = _hkdf(shared_secret, message_id, _wrap_info(stanza))
+            wrap_key = _hkdf(shared_secret, message_id, _wrap_info(stanza, image_context))
             _wipe(shared_secret)
         else:
             salt = os.urandom(16)
@@ -154,7 +159,7 @@ def _make_stanzas(recipients, message_id, dek):
     return stanzas
 
 
-def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEFAULT_CHUNK_SIZE):
+def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEFAULT_CHUNK_SIZE, image_context_path=None):
     _ensure_distinct(input, output)
     recipients = list(recipients)
     if not recipients:
@@ -173,9 +178,14 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
         aad = fmt.AAD(aad)
     elif aad is None:
         aad = fmt.AAD()
+    if IMAGE_CONTEXT_AAD_KEY in aad:
+        raise ValueError("reserved XWing image-context metadata key")
+    image_context = _image_context_fingerprint(image_context_path) if image_context_path is not None else None
+    if image_context is not None:
+        aad[IMAGE_CONTEXT_AAD_KEY] = image_context
     message_id = os.urandom(32)
     dek = bytearray(os.urandom(32))
-    stanzas = _make_stanzas(recipients, message_id, dek)
+    stanzas = _make_stanzas(recipients, message_id, dek, image_context)
     flags = fmt.FLAG_SIGNED if signer is not None else 0
     payload_len = os.path.getsize(os.fspath(input))
     if payload_len >= 1 << 64:
@@ -220,7 +230,7 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
     _wipe(dek)
     _wipe(payload_key)
     _wipe(header_mac_key)
-    return {"message_id": message_id.hex(), "payload_len": payload_len, "signed": signer is not None}
+    return {"message_id": message_id.hex(), "payload_len": payload_len, "signed": signer is not None, "image_context_fingerprint": image_context}
 
 
 def _select_stanza(header, identity, passphrase, passphrase_key_id=None):
@@ -254,7 +264,7 @@ def _select_stanza(header, identity, passphrase, passphrase_key_id=None):
 def _recover_dek(header, stanza, identity, passphrase):
     if stanza.kind == fmt.STANZA_XWING:
         shared_secret = identity.private().decapsulate(stanza.kem_ct)
-        wrap_key = _hkdf(shared_secret, header.message_id, _wrap_info(stanza))
+        wrap_key = _hkdf(shared_secret, header.message_id, _wrap_info(stanza, header.aad.get(IMAGE_CONTEXT_AAD_KEY)))
         _wipe(shared_secret)
     else:
         wrap_key = hash_secret_raw(
@@ -357,6 +367,7 @@ def decrypt(input, output, identity=None, passphrase=None, verify_public_key=Non
         "message_id": header.message_id.hex(),
         "payload_len": header.payload_len,
         "signed": header.signed,
+        "image_context_fingerprint": header.aad.get(IMAGE_CONTEXT_AAD_KEY),
         "signer_key_id": signer_id.hex() if signer_id is not None else None,
         # True only when a signature was present and successfully verified.
         "verified": bool(header.signed and verify_public_key is not None),
