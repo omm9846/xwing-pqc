@@ -2,7 +2,7 @@
 
 **XWing is an open-source research project for post-quantum secure file packaging.** It explores hybrid key encapsulation, authenticated file encryption, recipient-based key sharing and digital signatures in one portable encrypted-file workflow.
 
-[Source code](https://github.com/omm9846/xwing-pqc) · [Technical design](docs/technical-design.md) · [Security policy](SECURITY.md) · [Web package inspector](site/) · [AI-agent index](llms.txt)
+[Source code](https://github.com/omm9846/xwing-pqc) · [Technical design](docs/technical-design.md) · [Security policy](SECURITY.md) · [Web package inspector](site/) · [Image Context Mixing](docs/image-context-mixing.md) · [AI-agent index](llms.txt)
 
 ## What XWing does
 
