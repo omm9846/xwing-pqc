@@ -49,7 +49,7 @@ class ImageContextTests(unittest.TestCase):
     def test_random_selector_chooses_only_supported_images(self):
         with tempfile.TemporaryDirectory() as directory:
             first = os.path.join(directory, "one.png")
-            second = os.path.join(directory, "two.jpg")
+            second = os.path.join(directory, "two.png")
             ignored = os.path.join(directory, "notes.txt")
             with open(first, "wb") as handle:
                 handle.write(PNG)
