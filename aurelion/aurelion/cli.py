@@ -31,6 +31,7 @@ def build_parser():
     encrypt.add_argument("-i", "--input", required=True)
     encrypt.add_argument("-o", "--output", required=True)
     encrypt.add_argument("--chunk-size", type=int, default=fmt.DEFAULT_CHUNK_SIZE)
+    encrypt.add_argument("--image-context", help="optional public image file used only as a reproducible KDF context fingerprint; not an entropy source")
 
     decrypt = commands.add_parser("decrypt", help="decrypt a package")
     decrypt.add_argument("-i", "--input", required=True)
@@ -81,6 +82,7 @@ def _run(arguments):
             signer=signer,
             aad=aad,
             chunk_size=arguments.chunk_size,
+            image_context_path=arguments.image_context,
         )
 
     if arguments.command == "decrypt":
