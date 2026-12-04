@@ -358,6 +358,8 @@ Run the test suite from the Python project directory:
 ```bash
 PYTHONPATH=. python -m unittest discover -s tests -v
 PYTHONPATH=. python -m redteam.hammer
+PYTHONPATH=. python -m redteam.barrage --seeds 2 --attacks 120
+PYTHONPATH=. python -m redteam.web_attacks
 ```
 
 The repository includes regression tests for:
@@ -376,7 +378,7 @@ The repository includes regression tests for:
 - Required-signature policy.
 - Metadata validation.
 
-The deterministic red-team harness mutates valid packages and exercises format, cryptographic, resource and behavioural failure paths. CI runs the unit/regression suite and this mutation campaign.
+The deterministic red-team harness mutates valid packages and exercises format, cryptographic, resource and behavioural failure paths. The multi-seed barrage runs additional adaptive mutations across independently seeded campaigns. The HTTP harness checks that the disabled demo endpoints continue to reject requests without echoing submitted data. CI runs all three campaigns in addition to the unit/regression suite.
 
 A passing campaign means only that the tested inputs were rejected or handled as expected under the harness's oracle. It does not prove that every attack class is covered, that the oracle is complete, or that the cryptography is secure. The project still needs independent X-Wing known-answer vectors, cross-implementation interoperability, coverage-guided parser fuzzing, property-based testing, fault injection, cross-platform testing and independent review.
 
