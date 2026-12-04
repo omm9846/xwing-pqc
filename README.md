@@ -236,7 +236,8 @@ The Python project currently lives in `aurelion/`. The product-facing name and C
 - [cryptography](https://cryptography.io/) for AES-GCM, HKDF, X25519, ML-KEM and ML-DSA primitives.
 - [argon2-cffi](https://argon2-cffi.readthedocs.io/) for Argon2id.
 - [cbor2](https://cbor2.readthedocs.io/) for canonical CBOR metadata.
-- Flask/Werkzeug for the disabled HTTP demonstration and its local rejection tests.\n- NumPy, scikit-learn and joblib for the optional experimental anomaly-scoring module.
+- Flask/Werkzeug for the disabled HTTP demonstration and its local rejection tests.
+- NumPy, scikit-learn and joblib for the optional experimental anomaly-scoring module.
 
 XWing delegates low-level cryptographic primitives to its dependencies rather than implementing AES, ML-KEM, ML-DSA, X25519 or SHA-3 from scratch. The X-Wing hybrid composition and file-container protocol are project code and require independent review.
 
