@@ -33,3 +33,13 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m redteam.hammer
+      - name: Multi-seed adaptive mutation barrage
+        working-directory: aurelion
+        env:
+          PYTHONPATH: .
+        run: python -m redteam.barrage --seeds 2 --attacks 120
+      - name: Disabled HTTP surface checks
+        working-directory: aurelion
+        env:
+          PYTHONPATH: .
+        run: python -m redteam.web_attacks
