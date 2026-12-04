@@ -100,13 +100,25 @@ ct = ct_M \parallel ct_X
 
 **Important:** the X-Wing construction intentionally does not include the ML-KEM ciphertext \(ct_M\) in this combiner. That is a property of the specified construction, not an omission to "fix" casually. The security analysis depends on the specific ML-KEM Fujisaki–Okamoto construction and must not be generalised to arbitrary KEM combinations.
 
+The implementation rejects low-order X25519 inputs when the cryptographic backend reports an all-zero shared secret; it does not substitute fresh random bytes for that failed component. The backend's ML-KEM decapsulation behaviour is relied upon for ML-KEM's specified implicit-rejection handling.
+
 The implementation follows the seed expansion, key sizes, ciphertext layout and combiner described in the [current X-Wing Internet-Draft](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/). The draft is work in progress, not an RFC or an IETF-endorsed standard. The exact draft revision used for review must be recorded with any release.
 
 ### 3. Wrapping the DEK for each recipient
 
 For an X-Wing recipient, XWing derives a wrapping key with HKDF-SHA-256 from the 32-byte KEM shared secret. The salt is the package message identifier, and the info string is domain-separated and bound to the recipient stanza, key identifier and X-Wing ciphertext.
 
-The DEK is then wrapped with AES-256-GCM. The wrapped DEK is 48 bytes: 32 bytes of encrypted DEK plus a 16-byte authentication tag.
+The wrapping-key derivation is:
+
+\\[
+K_{wrap} = \\operatorname{HKDF\text{-}SHA256}(
+ss, salt=message\_id,
+info=\texttt{"aurelion/wrap/v1"} \\parallel \texttt{0x58}
+\\parallel key\_id \\parallel ct
+)
+\\]
+
+The DEK is then wrapped with AES-256-GCM using the recipient key identifier as associated data. The wrapped DEK is 48 bytes: 32 bytes of encrypted DEK plus a 16-byte authentication tag. The X-Wing stanza uses a fixed all-zero wrapping nonce; this is safe only under the design assumption that each stanza's derived wrapping key is unique. The KEM ciphertext and recipient key identifier are included in the HKDF info to bind the wrapping key to that stanza.
 
 For a passphrase recipient, the wrapping key is derived using Argon2id with the current creation parameters:
 
@@ -161,7 +173,7 @@ m_{sig} = D_{sig} \parallel H_{header}
 \parallel \operatorname{SHA256}(ciphertext)
 \]
 
-The signature algorithm is ML-DSA-65. The signature trailer contains a 32-byte signer key identifier, a four-byte signature length and the signature bytes.
+The signature algorithm is ML-DSA-65. Its current domain string is \\(D_{sig}=\\texttt{0x01} \\parallel \\texttt{"aurelion-sig-v1"}\\). The signature trailer contains a 32-byte signer key identifier, a four-byte signature length and the signature bytes.
 
 A successful signature check proves that the corresponding signing private key produced the signature, subject to the algorithm and implementation assumptions. It does **not** prove a person's identity by itself. Users must authenticate signer public-key fingerprints through an independent trusted channel.
 
