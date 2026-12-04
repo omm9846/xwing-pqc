@@ -41,7 +41,7 @@ class AurelionTests(unittest.TestCase):
         _, ciphertext = self.alice.public_key().encapsulate()
         # An all-zero X25519 u-coordinate produces an all-zero shared secret.
         # The backend rejects it; XWing must not replace it with random bytes.
-        malformed = ciphertext[: fmt.MLKEM_CIPHERTEXT_SIZE] + bytes(32)
+        malformed = ciphertext[:-32] + bytes(32)
         with self.assertRaises(ValueError):
             self.alice.private().decapsulate(malformed)
 
