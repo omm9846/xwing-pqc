@@ -13,6 +13,7 @@
 - **Digital signatures:** optional ML-DSA-65 sender signatures.
 - **Command-line workflow:** generate keys, encrypt, inspect and decrypt files.
 - **Browser package inspection:** inspect package structure locally without uploading files.
+- **Optional image-context binding:** bind a public image fingerprint into X-Wing recipient key derivation; it is not an entropy source.
 
 XWing is written primarily in Python and uses established cryptographic libraries for its underlying primitives. The project focuses on the surrounding hybrid-KEM integration, encrypted-file container, recipient workflow and developer tooling.
 
