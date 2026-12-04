@@ -110,13 +110,13 @@ For an X-Wing recipient, XWing derives a wrapping key with HKDF-SHA-256 from the
 
 The wrapping-key derivation is:
 
-\\[
-K_{wrap} = \\operatorname{HKDF\text{-}SHA256}(
+\[
+K_{wrap} = \operatorname{HKDF\text{-}SHA256}(
 ss, salt=message\_id,
-info=\texttt{"aurelion/wrap/v1"} \\parallel \texttt{0x58}
-\\parallel key\_id \\parallel ct
+info=\texttt{"aurelion/wrap/v1"} \parallel \texttt{0x58}
+\parallel key\_id \parallel ct
 )
-\\]
+\]
 
 The DEK is then wrapped with AES-256-GCM using the recipient key identifier as associated data. The wrapped DEK is 48 bytes: 32 bytes of encrypted DEK plus a 16-byte authentication tag. The X-Wing stanza uses a fixed all-zero wrapping nonce; this is safe only under the design assumption that each stanza's derived wrapping key is unique. The KEM ciphertext and recipient key identifier are included in the HKDF info to bind the wrapping key to that stanza.
 
@@ -159,10 +159,23 @@ The package header contains recipient stanzas, metadata, chunk parameters, a key
 The key commitment is:
 
 \[
-C = \operatorname{SHA256}(D_{commit} \parallel K_{DEK})
+C = \operatorname{SHA256}(D_{commit} \parallel K_{DEK}),
+\qquad D_{commit}=\texttt{"aurelion/keycommit/v1"}
 \]
 
-A separate HKDF-SHA-256-derived key authenticates the encoded header prefix with HMAC-SHA-256. The payload key and header-MAC key use separate domain labels. This separation is intended to prevent accidental reuse of the same derived key for different purposes.
+Two independent subkeys are derived from the DEK using HKDF-SHA-256 with the package message identifier as salt:
+
+\[
+K_{header}=\operatorname{HKDF}(K_{DEK}, message\_id,
+\texttt{"aurelion/header-mac/v1"})
+\]
+
+\[
+K_{payload}=\operatorname{HKDF}(K_{DEK}, message\_id,
+\texttt{"aurelion/payload/v1"})
+\]
+
+The header MAC is HMAC-SHA-256 over the encoded header prefix. The payload key encrypts the file chunks. The distinct labels are domain separation: they keep keys intended for different purposes from being accidentally interchangeable.
 
 ### 6. Optional sender signatures
 
@@ -173,7 +186,7 @@ m_{sig} = D_{sig} \parallel H_{header}
 \parallel \operatorname{SHA256}(ciphertext)
 \]
 
-The signature algorithm is ML-DSA-65. Its current domain string is \\(D_{sig}=\\texttt{0x01} \\parallel \\texttt{"aurelion-sig-v1"}\\). The signature trailer contains a 32-byte signer key identifier, a four-byte signature length and the signature bytes.
+The signature algorithm is ML-DSA-65. Its current domain string is \(D_{sig}=\texttt{0x01} \parallel \texttt{"aurelion-sig-v1"}\). The signature trailer contains a 32-byte signer key identifier, a four-byte signature length and the signature bytes.
 
 A successful signature check proves that the corresponding signing private key produced the signature, subject to the algorithm and implementation assumptions. It does **not** prove a person's identity by itself. Users must authenticate signer public-key fingerprints through an independent trusted channel.
 
