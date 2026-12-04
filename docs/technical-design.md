@@ -192,6 +192,12 @@ The signature algorithm is ML-DSA-65. Its current domain string is \(D_{sig}=\te
 
 A successful signature check proves that the corresponding signing private key produced the signature, subject to the algorithm and implementation assumptions. It does **not** prove a person's identity by itself. Users must authenticate signer public-key fingerprints through an independent trusted channel.
 
+## Optional public image context (ICM)
+
+XWing supports an optional public image-context fingerprint for X-Wing recipient key wrapping. The CLI accepts `--image-context PATH`; the implementation hashes the exact file bytes using domain-separated SHA3-256, stores the lowercase fingerprint in authenticated metadata, and appends the decoded fingerprint to the X-Wing recipient HKDF-SHA-256 `info` value with a context marker. Decryption reads the fingerprint from the package and does not need the original image.
+
+This is deterministic public context binding, **not entropy harvesting**. It does not add secret randomness, increase the security level, or compensate for a compromised CSPRNG. The operating system CSPRNG and X-Wing shared secret remain the sources of cryptographic secret material. The option requires at least one X-Wing public-key recipient; passphrase-only packages cannot enable it. See [Image Context Mixing](image-context-mixing.md) for the exact construction and security boundaries.
+
 ## Package format
 
 The current version-2 container has the magic value `AUREPKT2`. This is a legacy on-disk identifier from the prototype's earlier internal name. It is retained for compatibility; changing it requires a versioned format migration, not a cosmetic text replacement.
