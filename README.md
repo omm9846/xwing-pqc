@@ -102,7 +102,7 @@ ct = ct_M \parallel ct_X
 
 The implementation rejects low-order X25519 inputs when the cryptographic backend reports an all-zero shared secret; it does not substitute fresh random bytes for that failed component. The backend's ML-KEM decapsulation behaviour is relied upon for ML-KEM's specified implicit-rejection handling.
 
-The implementation follows the seed expansion, key sizes, ciphertext layout and combiner described in the [current X-Wing Internet-Draft](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/). The draft is work in progress, not an RFC or an IETF-endorsed standard. The exact draft revision used for review must be recorded with any release.
+The implementation was reviewed against [draft-connolly-cfrg-xwing-kem-11](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), dated 23 September 2026. The draft is work in progress, not an RFC or an IETF-endorsed standard. Its current Appendix C still marks X-Wing test vectors as TODO, so this repository does not claim an official X-Wing known-answer-vector match. Independent test vectors and cross-implementation interoperability remain release blockers. Record the exact draft revision used for every future review or release.
 
 ### 3. Wrapping the DEK for each recipient
 
