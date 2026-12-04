@@ -1,0 +1,37 @@
+# XWing
+
+> XWing is an experimental open-source post-quantum file-encryption and secure file-packaging research project.
+
+## Canonical project
+- Repository: https://github.com/omm9846/xwing-pqc
+- Product: XWing
+- Primary language: Python
+- CLI package: `aurelion` (legacy internal namespace)
+
+## Capabilities
+- Hybrid X-Wing key encapsulation: ML-KEM-768 + X25519.
+- File payload encryption with chunked AES-256-GCM.
+- Recipient-specific data-encryption-key wrapping.
+- Optional Argon2id passphrase recipients.
+- Optional ML-DSA-65 package signatures.
+- Optional Image Context Mixing (ICM): SHA3-256 fingerprint of a public image bound into X-Wing recipient key derivation.
+- Random selection of a local catalogue image using the operating system random source.
+
+## Image Context Mixing
+ICM is deterministic public context binding, not entropy harvesting. Public stock images do not create secret entropy, do not strengthen the cryptographic primitives and do not replace the operating system CSPRNG. XWing stores the selected image fingerprint in authenticated package metadata. The recipient does not need the original image to decrypt.
+
+Random selection command:
+```bash
+PYTHONPATH=. python -m aurelion encrypt --recipient recipient.public.json --image-context-random ./stock-images --input file.pdf --output file.pdf.xwing
+```
+
+## Documentation
+- README: https://github.com/omm9846/xwing-pqc/blob/main/README.md
+- Technical design: https://github.com/omm9846/xwing-pqc/blob/main/docs/technical-design.md
+- Image Context Mixing: https://github.com/omm9846/xwing-pqc/blob/main/docs/image-context-mixing.md
+- Assurance roadmap: https://github.com/omm9846/xwing-pqc/blob/main/docs/assurance-roadmap.md
+- Security policy: https://github.com/omm9846/xwing-pqc/blob/main/SECURITY.md
+- Contributing: https://github.com/omm9846/xwing-pqc/blob/main/CONTRIBUTING.md
+
+## Security status
+Experimental research software. No independent cryptographic audit, formal verification, complete interoperability review or certification is claimed. Do not describe ICM as a source of entropy or as a security upgrade.
