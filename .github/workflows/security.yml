@@ -2,8 +2,9 @@ name: XWing security checks
 
 on:
   push:
-    branches: ["main", "xwing-hardening"]
+    branches: ["main", "xwing-hardening", "feature/**", "docs-entropy-assurance"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,11 +24,35 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+      - name: Discover and fetch CC0 / public-domain images
+        run: |
+          python aurelion/scripts/fetch_public_images.py image-catalogue
+      - name: Live image-context encryption, recovery and tamper test
+        working-directory: aurelion
+        env:
+          PYTHONPATH: .
+          XWING_IMAGE_CATALOGUE: ../image-catalogue
+        run: python scripts/live_image_context_test.py
+      - name: Upload live image test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xwing-image-context-live-evidence
+          path: |
+            image-catalogue/manifest.json
+            aurelion/image-context-live-report.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Unit and regression tests
         working-directory: aurelion
         env:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -v
+      - name: Random image-context CLI end-to-end test
+        working-directory: aurelion
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_image_context.py' -v
       - name: Red-team mutation campaign
         working-directory: aurelion
         env:
