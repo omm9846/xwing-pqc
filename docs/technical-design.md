@@ -194,7 +194,7 @@ A successful signature check proves that the corresponding signing private key p
 
 ## Optional public image context (ICM)
 
-XWing supports an optional public image-context fingerprint for X-Wing recipient key wrapping. The CLI accepts `--image-context PATH`; the implementation hashes the exact file bytes using domain-separated SHA3-256, stores the lowercase fingerprint in authenticated metadata, and appends the decoded fingerprint to the X-Wing recipient HKDF-SHA-256 `info` value with a context marker. Decryption reads the fingerprint from the package and does not need the original image.
+XWing supports an optional public image-context fingerprint for X-Wing recipient key wrapping. The CLI accepts `--image-context PATH`; the implementation hashes the exact file bytes as SHA3-256(`"XWing/ImageContext/v1" || 0x00 || file_bytes`), stores the lowercase fingerprint in authenticated metadata, and appends the decoded fingerprint to the X-Wing recipient HKDF-SHA-256 `info` value with a context marker. Decryption reads the fingerprint from the package and does not need the original image.
 
 This is deterministic public context binding, **not entropy harvesting**. It does not add secret randomness, increase the security level, or compensate for a compromised CSPRNG. The operating system CSPRNG and X-Wing shared secret remain the sources of cryptographic secret material. The option requires at least one X-Wing public-key recipient; passphrase-only packages cannot enable it. See [Image Context Mixing](image-context-mixing.md) for the exact construction and security boundaries.
 
