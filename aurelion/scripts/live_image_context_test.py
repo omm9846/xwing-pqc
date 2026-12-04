@@ -12,14 +12,14 @@ from aurelion.image_context import fingerprint_file, select_random_image
 def main():
     catalogue = pathlib.Path(os.environ.get("XWING_IMAGE_CATALOGUE", "image-catalogue"))
     manifest = json.loads((catalogue / "manifest.json").read_text(encoding="utf-8"))
-    images = [catalogue / item["filename"] for item in manifest["images"]]
+    images = [(catalogue / item["filename"]).resolve() for item in manifest["images"]]
     if len(images) < 2:
         raise SystemExit("live integration requires at least two fetched images")
     for item, path in zip(manifest["images"], images):
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
         if actual != item["sha256"]:
             raise SystemExit("downloaded image checksum differs from manifest")
-    selected = pathlib.Path(select_random_image(catalogue))
+    selected = pathlib.Path(select_random_image(catalogue)).resolve()
     if selected not in images:
         raise SystemExit("selector returned an image outside the fetched catalogue")
 
@@ -44,7 +44,7 @@ def main():
             raise SystemExit("package metadata did not preserve the image fingerprint")
 
         # Decryption must not need the source image or a live image website.
-        shutil.rmtree(catalogue)
+        for image_path in images:\n            image_path.unlink()
         core.decrypt(input=package, output=recovered, identity=identity)
         if recovered.read_bytes() != original:
             raise SystemExit("live-image round trip changed plaintext")
