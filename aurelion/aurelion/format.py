@@ -79,6 +79,9 @@ def validate_aad(aad):
             raise FormatError("aad keys and values must be strings")
         if len(key) > 128 or len(value) > 512:
             raise FormatError("aad entry too long")
+        if key == "xwing_image_context_v1":
+            if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
+                raise FormatError("invalid XWing image-context fingerprint")
     encoded = cbor2.dumps(dict(aad), canonical=True)
     if len(encoded) > MAX_AAD_BYTES:
         raise FormatError("aad too large")
