@@ -24,6 +24,25 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+      - name: Discover and fetch CC0 / public-domain images
+        run: |
+          python aurelion/scripts/fetch_public_images.py image-catalogue
+      - name: Live image-context encryption, recovery and tamper test
+        working-directory: aurelion
+        env:
+          PYTHONPATH: .
+          XWING_IMAGE_CATALOGUE: ../image-catalogue
+        run: python scripts/live_image_context_test.py
+      - name: Upload live image test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xwing-image-context-live-evidence
+          path: |
+            image-catalogue/manifest.json
+            aurelion/image-context-live-report.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Unit and regression tests
         working-directory: aurelion
         env:
