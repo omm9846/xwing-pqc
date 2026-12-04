@@ -13,7 +13,7 @@ When the CLI receives `--image-context PATH`:
 1. XWing reads the exact image file bytes in bounded chunks.
 2. It computes a domain-separated SHA3-256 fingerprint:
 
-   `SHA3-256("XWing/ImageContext/v1\\0" || file_bytes)`
+   `SHA3-256("XWing/ImageContext/v1" || 0x00 || file_bytes)`
 
 3. The lowercase 64-character fingerprint is stored in authenticated package metadata under `xwing_image_context_v1`.
 4. For each X-Wing recipient, the fingerprint is appended to the HKDF-SHA-256 `info` input using the context marker byte `0x49` (`I`). This is public context binding; the KEM shared secret remains the secret input.
