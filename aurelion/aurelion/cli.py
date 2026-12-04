@@ -4,6 +4,7 @@ import os
 import sys
 
 from . import core, format as fmt, keys
+from .image_context import select_random_image
 
 
 def build_parser():
@@ -31,7 +32,9 @@ def build_parser():
     encrypt.add_argument("-i", "--input", required=True)
     encrypt.add_argument("-o", "--output", required=True)
     encrypt.add_argument("--chunk-size", type=int, default=fmt.DEFAULT_CHUNK_SIZE)
-    encrypt.add_argument("--image-context", help="optional public image file used only as a reproducible KDF context fingerprint; not an entropy source")
+    image_group = encrypt.add_mutually_exclusive_group()
+    image_group.add_argument("--image-context", help="public image file used as reproducible KDF context; not an entropy source")
+    image_group.add_argument("--image-context-random", metavar="DIRECTORY", help="randomly select a supported image from a local catalogue; not an entropy source")
 
     decrypt = commands.add_parser("decrypt", help="decrypt a package")
     decrypt.add_argument("-i", "--input", required=True)
@@ -75,15 +78,23 @@ def _run(arguments):
         recipients.extend(core.Recipient.from_passphrase(value) for value in arguments.passphrase)
         signer = keys.load_sign_identity(arguments.sign) if arguments.sign else None
         aad = fmt.AAD.from_pairs(arguments.aad)
-        return core.encrypt(
+        image_context_path = arguments.image_context
+        selected_image = None
+        if arguments.image_context_random:
+            image_context_path = select_random_image(arguments.image_context_random)
+            selected_image = os.path.basename(image_context_path)
+        result = core.encrypt(
             input=arguments.input,
             output=arguments.output,
             recipients=recipients,
             signer=signer,
             aad=aad,
             chunk_size=arguments.chunk_size,
-            image_context_path=arguments.image_context,
+            image_context_path=image_context_path,
         )
+        if selected_image is not None:
+            result["image_context_selected"] = selected_image
+        return result
 
     if arguments.command == "decrypt":
         if arguments.guard:
