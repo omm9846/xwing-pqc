@@ -2,8 +2,10 @@ import contextlib
 import io
 import json
 import os
+import struct
 import tempfile
 import unittest
+import zlib
 from unittest import mock
 
 from aurelion import core, keys
@@ -15,7 +17,21 @@ from aurelion.image_context import (
 )
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+def make_png(red):
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes([0, red, 40, 80])))
+        + chunk(b"IEND", b"")
+    )
+
+
+PNG = make_png(10)
+PNG_ALT = make_png(220)
 JPEG = b"\xff\xd8\xff" + b"\x00" * 16
 
 
@@ -38,7 +54,7 @@ class ImageContextTests(unittest.TestCase):
             with open(first, "wb") as handle:
                 handle.write(PNG)
             with open(second, "wb") as handle:
-                handle.write(JPEG)
+                handle.write(PNG_ALT)
             with open(ignored, "wb") as handle:
                 handle.write(PNG)
             with mock.patch("aurelion.image_context.secrets.choice", side_effect=lambda values: values[0]) as chooser:
@@ -92,8 +108,8 @@ class ImageContextTests(unittest.TestCase):
                 handle.write(bytes(range(256)) * 40)
             with open(os.path.join(catalogue, "stock-a.png"), "wb") as handle:
                 handle.write(PNG)
-            with open(os.path.join(catalogue, "stock-b.jpg"), "wb") as handle:
-                handle.write(JPEG)
+            with open(os.path.join(catalogue, "stock-b.png"), "wb") as handle:
+                handle.write(PNG_ALT)
 
             self.assertEqual(main(["keygen", "--out", identity, "--public", public]), 0)
             output = io.StringIO()
@@ -105,7 +121,7 @@ class ImageContextTests(unittest.TestCase):
                 ])
             self.assertEqual(code, 0)
             encrypted_result = json.loads(output.getvalue())
-            self.assertIn(encrypted_result["image_context_selected"], {"stock-a.png", "stock-b.jpg"})
+            self.assertIn(encrypted_result["image_context_selected"], {"stock-a.png", "stock-b.png"})
             self.assertEqual(len(encrypted_result["image_context_fingerprint"]), 64)
 
             output = io.StringIO()
