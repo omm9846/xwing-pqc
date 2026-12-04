@@ -2,8 +2,9 @@ name: XWing security checks
 
 on:
   push:
-    branches: ["main", "xwing-hardening"]
+    branches: ["main", "xwing-hardening", "feature/**", "docs-entropy-assurance"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,6 +29,11 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -v
+      - name: Random image-context CLI end-to-end test
+        working-directory: aurelion
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_image_context.py' -v
       - name: Red-team mutation campaign
         working-directory: aurelion
         env:
