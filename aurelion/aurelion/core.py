@@ -182,6 +182,8 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
         raise ValueError("reserved XWing image-context metadata key")
     image_context = _image_context_fingerprint(image_context_path) if image_context_path is not None else None
     if image_context is not None:
+        if not any(recipient.public_key is not None for recipient in recipients):
+            raise ValueError("image context requires at least one X-Wing public-key recipient")
         aad[IMAGE_CONTEXT_AAD_KEY] = image_context
     message_id = os.urandom(32)
     dek = bytearray(os.urandom(32))
