@@ -37,6 +37,19 @@ class AurelionTests(unittest.TestCase):
         self.assertEqual(first.public_bytes(), second.public_bytes())
         self.assertEqual(len(first.public_bytes()), 1216)
 
+    def test_xwing_rejects_low_order_x25519_ciphertext(self):
+        _, ciphertext = self.alice.public_key().encapsulate()
+        # An all-zero X25519 u-coordinate produces an all-zero shared secret.
+        # The backend rejects it; XWing must not replace it with random bytes.
+        malformed = ciphertext[:-32] + bytes(32)
+        with self.assertRaises(ValueError):
+            self.alice.private().decapsulate(malformed)
+
+    def test_xwing_rejects_low_order_recipient_public_key(self):
+        public_bytes = self.alice.public_bytes()[:-32] + bytes(32)
+        with self.assertRaises(ValueError):
+            core.XWingPublicKey(public_bytes).encapsulate()
+
     def test_round_trip_small_and_empty(self):
         for name, payload in [("small.bin", b"aurelion" * 17), ("empty.bin", b"")]:
             source = self.write(name, payload)
@@ -198,6 +211,79 @@ class AurelionTests(unittest.TestCase):
         package.write_bytes(data)
         with self.assertRaises(fmt.AuthenticationError):
             decrypt(package, self.directory / "commit.out", identity=self.alice)
+
+
+    def test_multiple_passphrase_recipients_require_selector(self):
+        source = self.write("multi-pass.bin", b"two passphrases")
+        package = self.directory / "multi-pass.xwing"
+        first_id = b"1" * fmt.KEY_ID_SIZE
+        second_id = b"2" * fmt.KEY_ID_SIZE
+        encrypt(
+            source,
+            package,
+            [
+                Recipient.from_passphrase("first secret", key_id=first_id),
+                Recipient.from_passphrase("second secret", key_id=second_id),
+            ],
+        )
+        with self.assertRaises(fmt.NoRecipientError):
+            decrypt(package, self.directory / "ambiguous.out", passphrase="second secret")
+        output = self.directory / "selected.out"
+        decrypt(
+            package,
+            output,
+            passphrase="second secret",
+            passphrase_key_id=second_id,
+        )
+        self.assertEqual(output.read_bytes(), b"two passphrases")
+        with self.assertRaises(fmt.AuthenticationError):
+            decrypt(
+                package,
+                self.directory / "wrong-selected.out",
+                passphrase="first secret",
+                passphrase_key_id=second_id,
+            )
+
+    def test_duplicate_recipient_ids_rejected_before_package_write(self):
+        source = self.write("duplicate-id.bin", b"duplicate ids")
+        package = self.directory / "duplicate-id.xwing"
+        shared_id = b"D" * fmt.KEY_ID_SIZE
+        with self.assertRaises(ValueError):
+            encrypt(
+                source,
+                package,
+                [
+                    Recipient.from_passphrase("one", key_id=shared_id),
+                    Recipient.from_passphrase("two", key_id=shared_id),
+                ],
+            )
+        self.assertFalse(package.exists())
+
+    def test_unsigned_package_is_not_reported_as_verified(self):
+        source = self.write("unsigned.bin", b"not signed")
+        package = self.directory / "unsigned.xwing"
+        encrypt(source, package, [Recipient.from_public_bytes(self.alice.public_bytes())])
+        result = decrypt(
+            package,
+            self.directory / "unsigned.out",
+            identity=self.alice,
+            verify_public_key=self.signer.public_key(),
+        )
+        self.assertFalse(result["verified"])
+        self.assertFalse(result["signed"])
+
+    def test_signature_policy_rejects_unsigned_package(self):
+        source = self.write("policy.bin", b"signature policy")
+        package = self.directory / "policy.xwing"
+        encrypt(source, package, [Recipient.from_public_bytes(self.alice.public_bytes())])
+        with self.assertRaises(fmt.SignatureError):
+            decrypt(
+                package,
+                self.directory / "policy.out",
+                identity=self.alice,
+                require_signature=True,
+            )
+        self.assertFalse((self.directory / "policy.out").exists())
 
     def test_aad_rejects_duplicates_and_nonStrings(self):
         with self.assertRaises(ValueError):

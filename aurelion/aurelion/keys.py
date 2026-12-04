@@ -36,13 +36,22 @@ def signer_key_id(public_bytes):
     return hashlib.sha256(public_bytes).digest()[: fmt.SIGNER_KEY_ID_SIZE]
 
 
-def _write_json(path, payload):
+def _write_json(path, payload, private=False):
     target = os.fspath(path)
-    if os.path.exists(target):
-        raise FileExistsError(target)
-    with open(target, "x", encoding="utf-8", newline="\n") as handle:
-        json.dump(payload, handle, sort_keys=True, indent=2)
-        handle.write("\n")
+    # O_EXCL avoids following an existing path; 0600 protects private seed
+    # files on POSIX. Public-key files are also created exclusively.
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    descriptor = os.open(target, flags, 0o600 if private else 0o644)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(payload, handle, sort_keys=True, indent=2)
+            handle.write("\n")
+    except BaseException:
+        try:
+            os.unlink(target)
+        except OSError:
+            pass
+        raise
 
 
 def _read_json(path):
@@ -86,6 +95,7 @@ class KeyPair:
                 "seed": _encode(self.seed()),
                 "public": _encode(public_bytes),
             },
+            private=True,
         )
         _write_json(
             public_path,
@@ -133,6 +143,7 @@ class SignKeyPair:
                 "seed": _encode(self.seed()),
                 "public": _encode(public_bytes),
             },
+            private=True,
         )
         _write_json(
             public_path,

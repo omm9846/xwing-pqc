@@ -69,16 +69,16 @@ class XWingPrivateKey:
             raise ValueError("X-Wing ciphertext must be 1120 bytes")
         ct_m = ciphertext[:MLKEM_CIPHERTEXT_SIZE]
         ct_x = ciphertext[MLKEM_CIPHERTEXT_SIZE:]
-        try:
-            ss_m = self._kem_sk.decapsulate(ct_m)
-        except ValueError:
-            ss_m = os.urandom(SHARED_SECRET_SIZE)
-        try:
-            ss_x = self._x_sk.exchange(X25519PublicKey.from_public_bytes(ct_x))
-        except ValueError:
-            ss_x = os.urandom(SHARED_SECRET_SIZE)
-        if _is_zero(ss_x):
-            ss_x = os.urandom(SHARED_SECRET_SIZE)
+        # ML-KEM decapsulation implements its specified implicit-rejection
+        # behaviour in the cryptographic backend. Do not replace backend
+        # failures with fresh random secrets: that would make this KEM
+        # decapsulation non-deterministic and hide invalid input.
+        ss_m = self._kem_sk.decapsulate(ct_m)
+
+        # cryptography rejects an all-zero X25519 shared secret by raising
+        # ValueError. Propagate that failure (RFC 7748 permits this check)
+        # rather than inventing a random replacement secret.
+        ss_x = self._x_sk.exchange(X25519PublicKey.from_public_bytes(ct_x))
         pk_x = self._x_sk.public_key().public_bytes_raw()
         return _combiner(ss_m, ss_x, ct_x, pk_x)
 
