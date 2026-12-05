@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="XWing Web Lab: inspect the structure of an XWing encrypted package locally in your browser.">
+  <meta name="theme-color" content="#080d13">
+  <title>XWing Web Lab — Package Inspector</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080d13;--panel:#0e1721;--line:#203142;--muted:#8fa2b5;--text:#edf5fb;--cyan:#63d9ef;--green:#70d6a2;--red:#ff7d86}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#102332 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+    main{max-width:1000px;margin:0 auto;padding:48px 22px 80px}.eyebrow{color:var(--cyan);font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase}
+    h1{font-size:clamp(42px,7vw,76px);letter-spacing:-.06em;line-height:1;margin:16px 0 14px}h1 span{color:var(--cyan)}.lead{max-width:720px;color:#b9c9d7;font-size:17px}
+    .notice{margin:28px 0;padding:16px 18px;border:1px solid #745b32;background:#211b12;border-radius:12px;color:#f2d9a7}
+    .panel{border:1px solid var(--line);background:linear-gradient(145deg,rgba(17,29,41,.96),rgba(10,17,25,.96));border-radius:18px;padding:22px;margin-top:22px;box-shadow:0 18px 60px #0005}
+    .drop{display:block;border:1px dashed #416074;border-radius:14px;padding:34px 20px;text-align:center;cursor:pointer;background:#0a141e;transition:.2s}.drop:hover,.drop.drag{border-color:var(--cyan);background:#0c1d29}.drop strong{display:block;font-size:18px}.drop small{display:block;color:var(--muted);margin-top:6px}
+    input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+    .btn{display:inline-flex;align-items:center;justify-content:center;margin-top:16px;border:0;border-radius:9px;background:var(--cyan);color:#061016;padding:11px 18px;font-weight:750;cursor:pointer}
+    .status{margin-top:16px;color:var(--muted);font-family:ui-monospace,monospace;font-size:13px}.status.good{color:var(--green)}.status.bad{color:var(--red)}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}.metric{padding:15px;border:1px solid var(--line);border-radius:12px;background:#0a121b}.metric label{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.1em}.metric strong{display:block;margin-top:4px;font:600 16px ui-monospace,monospace;overflow-wrap:anywhere}
+    .section-title{font-size:12px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase;margin:25px 0 8px}.recipient{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);font-family:ui-monospace,monospace;font-size:13px}.recipient:last-child{border-bottom:0}.pill{border:1px solid #31546a;color:var(--cyan);border-radius:99px;padding:2px 8px;white-space:nowrap}
+    .hidden{display:none}.foot{margin-top:36px;color:var(--muted);font-size:13px}.foot a{color:var(--cyan);text-decoration:none}.foot a:hover{text-decoration:underline}
+    @media(max-width:600px){main{padding:32px 16px 60px}.grid{grid-template-columns:1fr}.panel{padding:16px}}
+  </style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">XWING / WEB LAB / 001</div>
+  <h1>Package <span>inspector.</span></h1>
+  <p class="lead">A local-only structural inspector for XWing encrypted packages. Select a package and inspect its header, recipient stanzas, chunk layout and expected file length.</p>
+  <div class="notice"><strong>Research prototype.</strong> This tool reads the selected file in your browser and does not upload it. It checks package structure only: it does not decrypt, verify the header MAC, verify signatures or prove authenticity. Do not use XWing to protect production secrets.</div>
+  <section class="panel">
+    <label class="drop" id="drop" for="file">
+      <strong>Drop an XWing package here</strong>
+      <small>or choose a local .xwing / .aurelion file</small>
+      <span class="btn">Choose file</span>
+    </label>
+    <input id="file" type="file">
+    <div id="status" class="status" aria-live="polite">No file selected.</div>
+  </section>
+  <section id="result" class="panel hidden">
+    <div class="eyebrow">STRUCTURAL ANALYSIS</div>
+    <h2 id="filename" style="font-size:22px;overflow-wrap:anywhere"></h2>
+    <div class="grid" id="metrics"></div>
+    <div class="section-title">Recipient stanzas</div>
+    <div id="recipients"></div>
+    <div class="section-title">Validation notes</div>
+    <div id="validation" class="status"></div>
+  </section>
+  <div class="foot">
+    <p>All parsing runs locally in this page. No analytics, upload endpoint, account or server-side file processing is used.</p>
+    <p><a href="https://github.com/omm9846/pqc">Source repository</a> · <a href="https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/">X-Wing Internet-Draft</a> · <a href="https://csrc.nist.gov/pubs/fips/203/final">NIST FIPS 203</a></p>
+  </div>
+</main>
+<script>
+(() => {
+  "use strict";
+  const MAX_HEADER = 2 * 1024 * 1024;
+  const fileInput = document.getElementById("file");
+  const drop = document.getElementById("drop");
+  const status = document.getElementById("status");
+  const result = document.getElementById("result");
+  const metrics = document.getElementById("metrics");
+  const recipients = document.getElementById("recipients");
+  const validation = document.getElementById("validation");
+  const decoder = new TextDecoder();
+
+  function parseHeader(bytes, fileSize) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let p = 0;
+    const need = (n, label) => {
+      if (!Number.isSafeInteger(n) || n < 0 || n > MAX_HEADER || p + n > bytes.length) {
+        throw new Error("Truncated or oversized " + label + ".");
+      }
+      const start = p; p += n; return bytes.subarray(start, p);
+    };
+    const u16 = label => { need(2,label); const v=view.getUint16(p-2,false); return v; };
+    const u32 = label => { need(4,label); return view.getUint32(p-4,false); };
+    const u64 = label => { need(8,label); return view.getBigUint64(p-8,false); };
+    const hex = b => Array.from(b, x => x.toString(16).padStart(2,"0")).join("");
+    const magic = decoder.decode(need(8,"magic"));
+    if (magic !== "AUREPKT2") throw new Error("Unknown package magic. Expected AUREPKT2.");
+    const version = u16("version");
+    if (version !== 2) throw new Error("Unsupported package version.");
+    const flags = u16("flags");
+    if ((flags & ~1) !== 0) throw new Error("Unknown package flags.");
+    const suite = u16("suite");
+    if (suite !== 1) throw new Error("Unsupported suite identifier.");
+    const messageId = hex(need(32,"message id"));
+    need(32,"key commitment");
+    const aadLength = u32("metadata length");
+    if (aadLength > 4096) throw new Error("Metadata exceeds the format limit.");
+    need(aadLength,"metadata bytes");
+    const count = u16("recipient count");
+    if (count < 1 || count > 64) throw new Error("Invalid recipient count.");
+    const entries = [];
+    for (let i=0;i<count;i++) {
+      const kind = u16("recipient type");
+      const keyIdLength = u32("recipient key id length");
+      if (keyIdLength !== 16) throw new Error("Invalid recipient key id length.");
+      const keyId = hex(need(16,"recipient key id"));
+      let detail = "";
+      if (kind === 1) {
+        const ctLength = u32("X-Wing ciphertext length");
+        if (ctLength !== 1120) throw new Error("Invalid X-Wing ciphertext length.");
+        need(ctLength,"X-Wing ciphertext");
+        detail = "X-Wing KEM";
+      } else if (kind === 2) {
+        const memory = u32("Argon2 memory");
+        const time = u32("Argon2 time");
+        const parallel = u32("Argon2 parallelism");
+        need(16,"Argon2 salt");
+        if (memory < 8192 || memory > 262144 || time < 1 || time > 10 || parallel < 1 || parallel > 4 || memory*time > 524288) {
+          throw new Error("Argon2 parameters exceed format limits.");
+        }
+        detail = "Argon2id · " + memory + " KiB · t=" + time + " · p=" + parallel;
+      } else {
+        throw new Error("Unknown recipient stanza type.");
+      }
+      need(12,"wrapping nonce");
+      const wrappedLength = u16("wrapped key length");
+      if (wrappedLength !== 48) throw new Error("Invalid wrapped DEK length.");
+      need(wrappedLength,"wrapped DEK");
+      entries.push({kind:detail,keyId});
+    }
+    const extensionLength = u32("header extension length");
+    if (extensionLength !== 0) throw new Error("Unknown header extension.");
+    const chunkSize = u32("chunk size");
+    const payloadLength = u64("payload length");
+    if (chunkSize < 4096 || chunkSize > 1048576) throw new Error("Invalid chunk size.");
+    const chunkCount = payloadLength === 0n ? 1n : (payloadLength + BigInt(chunkSize) - 1n) / BigInt(chunkSize);
+    if (chunkCount > 1048576n) throw new Error("Chunk count exceeds format limit.");
+    need(32,"header MAC");
+    const headerEnd = BigInt(p);
+    const ciphertextLength = payloadLength + chunkCount * 16n;
+    const signatureLength = (flags & 1) ? 3345n : 0n;
+    const expectedLength = headerEnd + ciphertextLength + signatureLength;
+    const actualLength = BigInt(fileSize);
+    if (expectedLength !== actualLength) {
+      throw new Error("Package length mismatch: expected " + expectedLength + " bytes, found " + actualLength + ".");
+    }
+    return {version,signed:!!(flags&1),suite,messageId,aadLength,count,entries,chunkSize,payloadLength,chunkCount,headerEnd,ciphertextLength,signatureLength,expectedLength};
+  }
+
+  function metric(label, value) {
+    const box=document.createElement("div"); box.className="metric";
+    const l=document.createElement("label"); l.textContent=label;
+    const v=document.createElement("strong"); v.textContent=value;
+    box.append(l,v); metrics.append(box);
+  }
+  function bytes(n) {
+    const value=typeof n==="bigint"?Number(n):n;
+    if (!Number.isFinite(value)) return String(n)+" bytes";
+    const units=["B","KiB","MiB","GiB","TiB"]; let v=value,i=0;
+    while(v>=1024&&i<units.length-1){v/=1024;i++;}
+    return (i===0?String(v):v.toFixed(2))+" "+units[i];
+  }
+  async function inspect(file) {
+    result.classList.add("hidden");
+    status.className="status"; status.textContent="Reading header locally…";
+    try {
+      if (file.size < 14 || file.size > Number.MAX_SAFE_INTEGER) throw new Error("File size is not supported.");
+      const prefix = new Uint8Array(await file.slice(0,MAX_HEADER).arrayBuffer());
+      const info = parseHeader(prefix,file.size);
+      document.getElementById("filename").textContent=file.name;
+      metrics.replaceChildren();
+      metric("Format version",String(info.version));
+      metric("Signature flag",info.signed?"Signed package":"Unsigned package");
+      metric("Suite identifier",String(info.suite));
+      metric("Recipients",String(info.count));
+      metric("Chunk size",bytes(info.chunkSize));
+      metric("Original payload",bytes(info.payloadLength));
+      metric("Chunk count",String(info.chunkCount));
+      metric("Header length",bytes(info.headerEnd));
+      metric("Encrypted payload",bytes(info.ciphertextLength));
+      metric("Signature trailer",bytes(info.signatureLength));
+      metric("Message ID",info.messageId.slice(0,24)+"…");
+      recipients.replaceChildren();
+      for (const entry of info.entries) {
+        const row=document.createElement("div"); row.className="recipient";
+        const left=document.createElement("span"); left.textContent=entry.kind+" · "+entry.keyId;
+        const right=document.createElement("span"); right.className="pill"; right.textContent="16-byte ID";
+        row.append(left,right); recipients.append(row);
+      }
+      validation.textContent="Structural checks passed. Metadata bytes were length-checked but not decoded. Header MAC, chunk tags and any signature were not verified.";
+      status.className="status good"; status.textContent="Package structure is internally consistent. This is not a cryptographic verification.";
+      result.classList.remove("hidden");
+    } catch (error) {
+      status.className="status bad"; status.textContent=error instanceof Error?error.message:"Unable to inspect package.";
+    }
+  }
+  fileInput.addEventListener("change",()=>{const file=fileInput.files&&fileInput.files[0];if(file)inspect(file);});
+  for(const name of ["dragenter","dragover"]) drop.addEventListener(name,e=>{e.preventDefault();drop.classList.add("drag");});
+  for(const name of ["dragleave","drop"]) drop.addEventListener(name,e=>{e.preventDefault();drop.classList.remove("drag");});
+  drop.addEventListener("drop",e=>{const file=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(file)inspect(file);});
+})();
+</script>
+</body>
+</html>

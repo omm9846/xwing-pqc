@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use XWing in research, please cite the project repository and the relevant cryptographic standards."
+title: "XWing"
+type: software
+authors:
+  - family-names: Soni
+    given-names: Om
+repository-code: "https://github.com/omm9846/pqc"
+license: Apache-2.0

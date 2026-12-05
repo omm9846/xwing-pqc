@@ -37,6 +37,19 @@ class AurelionTests(unittest.TestCase):
         self.assertEqual(first.public_bytes(), second.public_bytes())
         self.assertEqual(len(first.public_bytes()), 1216)
 
+    def test_xwing_rejects_low_order_x25519_ciphertext(self):
+        _, ciphertext = self.alice.public_key().encapsulate()
+        # An all-zero X25519 u-coordinate produces an all-zero shared secret.
+        # The backend rejects it; XWing must not replace it with random bytes.
+        malformed = ciphertext[:-32] + bytes(32)
+        with self.assertRaises(ValueError):
+            self.alice.private().decapsulate(malformed)
+
+    def test_xwing_rejects_low_order_recipient_public_key(self):
+        public_bytes = self.alice.public_bytes()[:-32] + bytes(32)
+        with self.assertRaises(ValueError):
+            core.XWingPublicKey(public_bytes).encapsulate()
+
     def test_round_trip_small_and_empty(self):
         for name, payload in [("small.bin", b"aurelion" * 17), ("empty.bin", b"")]:
             source = self.write(name, payload)

@@ -4,3 +4,4 @@ cbor2>=5.4
 numpy>=2
 scikit-learn>=1.5
 joblib>=1.4
+flask>=3,<4
