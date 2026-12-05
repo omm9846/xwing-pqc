@@ -7,10 +7,9 @@ key custody, authentication, authorization, rate limiting and deployment
 controls are implemented.
 """
 
-from flask import Flask, jsonify
-
-
 def create_app():
+    from flask import Flask, jsonify
+
     application = Flask(__name__)
 
     @application.get("/health")

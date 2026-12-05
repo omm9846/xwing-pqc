@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 from .. import Recipient, SignKeyPair, encrypt, format as fmt, keys
-from .guard import DEFAULT_MODEL_PATH, Guard
+from .guard import RETRAINED_MODEL_PATH, Guard
 
 
 def _make_recipients(rng, identities, passphrases):
@@ -77,7 +77,9 @@ def build_dataset(root, samples=200):
     return legitimate, hostile
 
 
-def train(output=DEFAULT_MODEL_PATH, samples=200):
+def train(output=None, samples=200):
+    if output is None:
+        output = RETRAINED_MODEL_PATH
     with tempfile.TemporaryDirectory(prefix="aurelion-train-") as directory:
         root = Path(directory)
         legitimate, hostile = build_dataset(root, samples=samples)

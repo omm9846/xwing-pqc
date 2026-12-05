@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import os
 
 from cryptography.hazmat.primitives.asymmetric.mlkem import (
@@ -22,10 +23,6 @@ LABEL = bytes.fromhex("5c2e2f2f5e5c")
 
 def _combiner(ss_m, ss_x, ct_x, pk_x):
     return hashlib.sha3_256(ss_m + ss_x + ct_x + pk_x + LABEL).digest()
-
-
-def _is_zero(value):
-    return not any(value)
 
 
 def _expand_seed(seed):
@@ -65,20 +62,16 @@ class XWingPrivateKey:
         return XWingPublicKey(self.public_bytes())
 
     def decapsulate(self, ciphertext):
+        """Deterministic decapsulation: low-order X25519 yields all-zero ss_x (RFC 7748), ML-KEM handles implicit rejection itself."""
         if len(ciphertext) != CIPHERTEXT_SIZE:
             raise ValueError("X-Wing ciphertext must be 1120 bytes")
         ct_m = ciphertext[:MLKEM_CIPHERTEXT_SIZE]
         ct_x = ciphertext[MLKEM_CIPHERTEXT_SIZE:]
-        try:
-            ss_m = self._kem_sk.decapsulate(ct_m)
-        except ValueError:
-            ss_m = os.urandom(SHARED_SECRET_SIZE)
+        ss_m = self._kem_sk.decapsulate(ct_m)
         try:
             ss_x = self._x_sk.exchange(X25519PublicKey.from_public_bytes(ct_x))
         except ValueError:
-            ss_x = os.urandom(SHARED_SECRET_SIZE)
-        if _is_zero(ss_x):
-            ss_x = os.urandom(SHARED_SECRET_SIZE)
+            ss_x = bytes(X25519_SIZE)
         pk_x = self._x_sk.public_key().public_bytes_raw()
         return _combiner(ss_m, ss_x, ct_x, pk_x)
 
@@ -98,7 +91,7 @@ class XWingPublicKey:
         ephemeral = X25519PrivateKey.generate()
         ct_x = ephemeral.public_key().public_bytes_raw()
         ss_x = ephemeral.exchange(X25519PublicKey.from_public_bytes(pk_x))
-        if _is_zero(ss_x):
+        if hmac.compare_digest(ss_x, bytes(X25519_SIZE)):
             raise ValueError("invalid X-Wing public key")
         ss_m, ct_m = MLKEM768PublicKey.from_public_bytes(pk_m).encapsulate()
         return _combiner(ss_m, ss_x, ct_x, pk_x), ct_m + ct_x

@@ -20,9 +20,10 @@ WRAP_INFO = b"aurelion/wrap/v1"
 PAYLOAD_INFO = b"aurelion/payload/v1"
 HEADER_INFO = b"aurelion/header-mac/v1"
 COMMIT_INFO = b"aurelion/keycommit/v1"
-ARGON2_MEMORY = 65536
-ARGON2_TIME = 3
-ARGON2_PARALLELISM = 1
+ARGON2_MEMORY = fmt.HONEST_ARGON2_MEMORY
+ARGON2_TIME = fmt.HONEST_ARGON2_TIME
+ARGON2_PARALLELISM = fmt.HONEST_ARGON2_PARALLELISM
+fmt.validate_argon2_params(ARGON2_MEMORY, ARGON2_TIME, ARGON2_PARALLELISM)
 MLDSA65_SIGNATURE_SIZE = 3309
 
 
@@ -76,6 +77,26 @@ def _ensure_distinct(source, destination):
             raise ValueError("input and output must be different files")
 
 
+def _ensure_distinct_handles(source, destination):
+    source_stat = os.fstat(source.fileno())
+    destination_stat = os.fstat(destination.fileno())
+    if (source_stat.st_dev, source_stat.st_ino) == (
+        destination_stat.st_dev,
+        destination_stat.st_ino,
+    ):
+        raise ValueError("input and output must be different files")
+
+
+def _ensure_distinct_opened(source, destination_path):
+    source_stat = os.fstat(source.fileno())
+    try:
+        destination_stat = os.stat(os.fspath(destination_path))
+    except OSError:
+        return
+    if os.path.samestat(source_stat, destination_stat):
+        raise ValueError("input and output must be different files")
+
+
 @contextmanager
 def _atomic_output(path):
     directory = os.path.dirname(os.path.abspath(os.fspath(path))) or "."
@@ -107,10 +128,16 @@ def _chunk_aad(header_digest, index, payload_len, chunk_size):
     )
 
 
-def _wrap_info(stanza):
+def _wrap_info(stanza, version=fmt.VERSION):
+    if version not in fmt.SUPPORTED_VERSIONS:
+        raise fmt.FormatError("unsupported format version")
     if stanza.kind == fmt.STANZA_XWING:
-        return WRAP_INFO + b"X" + stanza.key_id + stanza.kem_ct
-    return WRAP_INFO + b"P" + stanza.key_id + stanza.salt
+        info = WRAP_INFO + b"X" + stanza.key_id + stanza.kem_ct
+    else:
+        info = WRAP_INFO + b"P" + stanza.key_id + stanza.salt
+    if version == fmt.VERSION:
+        info += stanza.wrap_nonce
+    return info
 
 
 def _make_stanzas(recipients, message_id, dek):
@@ -122,9 +149,9 @@ def _make_stanzas(recipients, message_id, dek):
                 kind=fmt.STANZA_XWING,
                 key_id=recipient.key_id,
                 kem_ct=kem_ct,
-                wrap_nonce=bytes(fmt.NONCE_SIZE),
+                wrap_nonce=os.urandom(fmt.NONCE_SIZE),
             )
-            wrap_key = _hkdf(shared_secret, message_id, _wrap_info(stanza))
+            wrap_key = _hkdf(shared_secret, message_id, _wrap_info(stanza, fmt.VERSION))
             _wipe(shared_secret)
         else:
             salt = os.urandom(16)
@@ -177,24 +204,28 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
     dek = bytearray(os.urandom(32))
     stanzas = _make_stanzas(recipients, message_id, dek)
     flags = fmt.FLAG_SIGNED if signer is not None else 0
-    payload_len = os.path.getsize(os.fspath(input))
-    if payload_len >= 1 << 64:
-        raise ValueError("input too large")
-    fmt.validate_layout(chunk_size, payload_len)
-    prefix = fmt.build_prefix(
-        message_id, _commit(dek), flags, aad, stanzas, chunk_size, payload_len
-    )
-    header_mac_key = _hkdf(bytes(dek), message_id, HEADER_INFO)
-    header_mac = hmac.new(header_mac_key, prefix, hashlib.sha256).digest()
-    header = fmt.finish_header(prefix, header_mac)
-    payload_key = _hkdf(bytes(dek), message_id, PAYLOAD_INFO)
-    header_digest = hashlib.sha256(prefix).digest()
-    aes = AESGCM(payload_key)
-    ciphertext_hasher = hashlib.sha256()
-    chunk_count = 1 if payload_len == 0 else (payload_len + chunk_size - 1) // chunk_size
 
     with open(os.fspath(input), "rb") as source:
+        _ensure_distinct_opened(source, output)
+        source.seek(0)
+        payload_len = os.fstat(source.fileno()).st_size
+        if payload_len >= 1 << 64:
+            raise ValueError("input too large")
+        fmt.validate_layout(chunk_size, payload_len)
+        prefix = fmt.build_prefix(
+            message_id, _commit(dek), flags, aad, stanzas, chunk_size, payload_len
+        )
+        header_mac_key = _hkdf(bytes(dek), message_id, HEADER_INFO)
+        header_mac = hmac.new(header_mac_key, prefix, hashlib.sha256).digest()
+        header = fmt.finish_header(prefix, header_mac)
+        payload_key = _hkdf(bytes(dek), message_id, PAYLOAD_INFO)
+        header_digest = hashlib.sha256(prefix).digest()
+        aes = AESGCM(payload_key)
+        ciphertext_hasher = hashlib.sha256()
+        chunk_count = 1 if payload_len == 0 else (payload_len + chunk_size - 1) // chunk_size
+
         with _atomic_output(output) as destination:
+            _ensure_distinct_handles(source, destination)
             destination.write(header)
             for index in range(chunk_count):
                 final = index == chunk_count - 1
@@ -254,7 +285,9 @@ def _select_stanza(header, identity, passphrase, passphrase_key_id=None):
 def _recover_dek(header, stanza, identity, passphrase):
     if stanza.kind == fmt.STANZA_XWING:
         shared_secret = identity.private().decapsulate(stanza.kem_ct)
-        wrap_key = _hkdf(shared_secret, header.message_id, _wrap_info(stanza))
+        wrap_key = _hkdf(
+            shared_secret, header.message_id, _wrap_info(stanza, header.version)
+        )
         _wipe(shared_secret)
     else:
         wrap_key = hash_secret_raw(
@@ -281,6 +314,7 @@ def decrypt(input, output, identity=None, passphrase=None, verify_public_key=Non
             passphrase_key_id=None, require_signature=False):
     _ensure_distinct(input, output)
     with open(os.fspath(input), "rb") as source:
+        _ensure_distinct_opened(source, output)
         header = fmt.parse_header(source)
         if header.signed and verify_public_key is None:
             raise fmt.SignatureError("signed package requires a verifier")
@@ -291,9 +325,38 @@ def decrypt(input, output, identity=None, passphrase=None, verify_public_key=Non
             fmt.trailer_length(MLDSA65_SIGNATURE_SIZE) if header.signed else 0
         )
         expected_size = header.header_end + expected_ct_len + expected_trailer
-        actual_size = os.path.getsize(os.fspath(input))
+        actual_size = os.fstat(source.fileno()).st_size
         if actual_size != expected_size:
             raise fmt.FormatError("package length mismatch or trailing bytes")
+
+        header_digest = hashlib.sha256(header.prefix).digest()
+        ciphertext_hasher = hashlib.sha256()
+        remaining = expected_ct_len
+        while remaining:
+            block = source.read(min(remaining, 1 << 20))
+            if not block:
+                raise fmt.FormatError("truncated payload")
+            ciphertext_hasher.update(block)
+            remaining -= len(block)
+
+        signer_id = None
+        if header.signed:
+            trailer = source.read(expected_trailer)
+            if len(trailer) != expected_trailer:
+                raise fmt.FormatError("truncated signature trailer")
+            signer_id = trailer[: fmt.SIGNER_KEY_ID_SIZE]
+            signature_len = struct.unpack(">I", trailer[fmt.SIGNER_KEY_ID_SIZE : fmt.SIGNER_KEY_ID_SIZE + 4])[0]
+            if signature_len != MLDSA65_SIGNATURE_SIZE:
+                raise fmt.FormatError("invalid signature length")
+            signature = trailer[fmt.SIGNER_KEY_ID_SIZE + 4 :]
+            expected_id = keys.signer_key_id(verify_public_key.public_bytes_raw())
+            if not hmac.compare_digest(expected_id, signer_id):
+                raise fmt.SignatureError("signature key mismatch")
+            signed = SIG_DOMAIN + header_digest + ciphertext_hasher.digest()
+            try:
+                verify_public_key.verify(signature, signed)
+            except InvalidSignature as error:
+                raise fmt.SignatureError("signature verification failed") from error
 
         stanza = _select_stanza(header, identity, passphrase, passphrase_key_id)
         dek = _recover_dek(header, stanza, identity, passphrase)
@@ -305,14 +368,13 @@ def decrypt(input, output, identity=None, passphrase=None, verify_public_key=Non
             raise fmt.AuthenticationError("authentication failed")
 
         payload_key = _hkdf(bytes(dek), header.message_id, PAYLOAD_INFO)
-        header_digest = hashlib.sha256(header.prefix).digest()
         aes = AESGCM(payload_key)
-        ciphertext_hasher = hashlib.sha256()
         chunk_count = (
             1 if header.payload_len == 0 else (header.payload_len + header.chunk_size - 1) // header.chunk_size
         )
-        signer_id = None
+        source.seek(header.header_end)
         with _atomic_output(output) as destination:
+            _ensure_distinct_handles(source, destination)
             for index in range(chunk_count):
                 final = index == chunk_count - 1
                 plaintext_len = (
@@ -329,26 +391,7 @@ def decrypt(input, output, identity=None, passphrase=None, verify_public_key=Non
                     )
                 except InvalidTag as error:
                     raise fmt.AuthenticationError("authentication failed") from error
-                ciphertext_hasher.update(ciphertext)
                 destination.write(plaintext)
-
-            if header.signed:
-                trailer = source.read(expected_trailer)
-                if len(trailer) != expected_trailer:
-                    raise fmt.FormatError("truncated signature trailer")
-                signer_id = trailer[: fmt.SIGNER_KEY_ID_SIZE]
-                signature_len = struct.unpack(">I", trailer[fmt.SIGNER_KEY_ID_SIZE : fmt.SIGNER_KEY_ID_SIZE + 4])[0]
-                if signature_len != MLDSA65_SIGNATURE_SIZE:
-                    raise fmt.FormatError("invalid signature length")
-                signature = trailer[fmt.SIGNER_KEY_ID_SIZE + 4 :]
-                expected_id = keys.signer_key_id(verify_public_key.public_bytes_raw())
-                if not hmac.compare_digest(expected_id, signer_id):
-                    raise fmt.SignatureError("signature key mismatch")
-                signed = SIG_DOMAIN + header_digest + ciphertext_hasher.digest()
-                try:
-                    verify_public_key.verify(signature, signed)
-                except InvalidSignature as error:
-                    raise fmt.SignatureError("signature verification failed") from error
 
         _wipe(dek)
         _wipe(payload_key)
@@ -370,15 +413,16 @@ def inspect(input):
         details["header_end"] = header.header_end
         details["ciphertext_len"] = fmt.ciphertext_length(header.payload_len, header.chunk_size)
         if header.signed:
-            source.seek(
-                header.header_end
-                + fmt.ciphertext_length(header.payload_len, header.chunk_size)
-            )
-            trailer = source.read(fmt.trailer_length(MLDSA65_SIGNATURE_SIZE))
-            if len(trailer) < fmt.SIGNER_KEY_ID_SIZE + 4:
+            expected_trailer = fmt.trailer_length(MLDSA65_SIGNATURE_SIZE)
+            source.seek(header.header_end + details["ciphertext_len"])
+            trailer = source.read(expected_trailer)
+            if len(trailer) != expected_trailer:
                 raise fmt.FormatError("truncated signature trailer")
-            details["signer_key_id"] = trailer[: fmt.SIGNER_KEY_ID_SIZE].hex()
-            details["signature_len"] = struct.unpack(
+            signature_len = struct.unpack(
                 ">I", trailer[fmt.SIGNER_KEY_ID_SIZE : fmt.SIGNER_KEY_ID_SIZE + 4]
             )[0]
+            if signature_len != MLDSA65_SIGNATURE_SIZE:
+                raise fmt.FormatError("invalid signature length")
+            details["signer_key_id"] = trailer[: fmt.SIGNER_KEY_ID_SIZE].hex()
+            details["signature_len"] = signature_len
         return details

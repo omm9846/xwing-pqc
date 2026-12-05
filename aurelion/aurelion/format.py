@@ -3,7 +3,9 @@ import struct
 from dataclasses import dataclass
 
 MAGIC = b"AUREPKT2"
-VERSION = 2
+VERSION = 3
+LEGACY_VERSION = 2
+SUPPORTED_VERSIONS = (VERSION, LEGACY_VERSION)
 SUITE_XWING_AES256GCM = 1
 FLAG_SIGNED = 0x0001
 MAX_HEADER_SIZE = 2 * 1024 * 1024
@@ -19,6 +21,9 @@ MAX_ARGON2_MEMORY = 262144
 MAX_ARGON2_TIME = 10
 MAX_ARGON2_PARALLELISM = 4
 MAX_ARGON2_WORK = 524288
+HONEST_ARGON2_MEMORY = 65536
+HONEST_ARGON2_TIME = 3
+HONEST_ARGON2_PARALLELISM = 1
 STANZA_XWING = 1
 STANZA_PASSPHRASE = 2
 SIGNER_KEY_ID_SIZE = 32
@@ -87,6 +92,23 @@ def validate_aad(aad):
     return aad
 
 
+def validate_argon2_params(memory_cost, time_cost, parallelism):
+    if not MIN_ARGON2_MEMORY <= memory_cost <= MAX_ARGON2_MEMORY:
+        raise FormatError("invalid argon2 memory cost")
+    if not 1 <= time_cost <= MAX_ARGON2_TIME:
+        raise FormatError("invalid argon2 time cost")
+    if not 1 <= parallelism <= MAX_ARGON2_PARALLELISM:
+        raise FormatError("invalid argon2 parallelism")
+    if memory_cost * time_cost > MAX_ARGON2_WORK:
+        raise FormatError("argon2 work budget exceeded")
+    if (
+        memory_cost != HONEST_ARGON2_MEMORY
+        or time_cost != HONEST_ARGON2_TIME
+        or parallelism != HONEST_ARGON2_PARALLELISM
+    ):
+        raise FormatError("unsupported argon2 parameters")
+
+
 @dataclass
 class Stanza:
     kind: int
@@ -113,6 +135,7 @@ class Stanza:
 
 @dataclass
 class Header:
+    version: int
     flags: int
     suite_id: int
     message_id: bytes
@@ -132,7 +155,7 @@ class Header:
 
     def describe(self):
         return {
-            "version": VERSION,
+            "version": self.version,
             "suite": self.suite_id,
             "flags": hex(self.flags),
             "signed": self.signed,
@@ -231,7 +254,7 @@ def parse_header(stream):
     if reader.read(8, "magic") != MAGIC:
         raise FormatError("bad magic")
     version = reader.read_u16("version")
-    if version != VERSION:
+    if version not in SUPPORTED_VERSIONS:
         raise FormatError("unsupported format version")
     flags = reader.read_u16("flags")
     if flags & ~FLAG_SIGNED:
@@ -276,14 +299,7 @@ def parse_header(stream):
             stanza.memory_cost = reader.read_u32("argon2 memory cost")
             stanza.time_cost = reader.read_u32("argon2 time cost")
             stanza.parallelism = reader.read_u32("argon2 parallelism")
-            if not MIN_ARGON2_MEMORY <= stanza.memory_cost <= MAX_ARGON2_MEMORY:
-                raise FormatError("invalid argon2 memory cost")
-            if not 1 <= stanza.time_cost <= MAX_ARGON2_TIME:
-                raise FormatError("invalid argon2 time cost")
-            if not 1 <= stanza.parallelism <= MAX_ARGON2_PARALLELISM:
-                raise FormatError("invalid argon2 parallelism")
-            if stanza.memory_cost * stanza.time_cost > MAX_ARGON2_WORK:
-                raise FormatError("argon2 work budget exceeded")
+            validate_argon2_params(stanza.memory_cost, stanza.time_cost, stanza.parallelism)
             stanza.salt = reader.read(16, "argon2 salt")
         else:
             raise FormatError("unknown recipient type")
@@ -302,6 +318,7 @@ def parse_header(stream):
     header_mac = reader.read(MAC_SIZE, "header mac")
     prefix = reader.bytes_read()[:-MAC_SIZE]
     return Header(
+        version=version,
         flags=flags,
         suite_id=suite_id,
         message_id=message_id,

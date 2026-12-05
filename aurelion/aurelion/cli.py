@@ -1,6 +1,6 @@
 import argparse
 import json
-import os
+import re
 import sys
 
 from . import core, format as fmt, keys
@@ -25,7 +25,8 @@ def build_parser():
 
     encrypt = commands.add_parser("encrypt", help="encrypt a package")
     encrypt.add_argument("-r", "--recipient", action="append", default=[], help="recipient public key JSON")
-    encrypt.add_argument("-p", "--passphrase", action="append", default=[], help="passphrase recipient")
+    encrypt.add_argument("-p", "--passphrase", action="append", default=None, help="passphrase recipient")
+    encrypt.add_argument("--passphrase-stdin", action="store_true", help="read the passphrase from stdin (mutually exclusive with -p)")
     encrypt.add_argument("--sign", help="signing identity JSON")
     encrypt.add_argument("--aad", action="append", default=[], help="extra metadata as name=value")
     encrypt.add_argument("-i", "--input", required=True)
@@ -36,6 +37,7 @@ def build_parser():
     decrypt.add_argument("-i", "--input", required=True)
     decrypt.add_argument("-I", "--identity", help="X-Wing identity JSON")
     decrypt.add_argument("-p", "--passphrase", help="passphrase")
+    decrypt.add_argument("--passphrase-stdin", action="store_true", help="read the passphrase from stdin (mutually exclusive with -p)")
     decrypt.add_argument("--verify", help="signer public key JSON")
     decrypt.add_argument("--require-signature", action="store_true", help="reject unsigned packages")
     decrypt.add_argument("--passphrase-recipient-id", help="hex key id shown by xwing inspect; required when multiple passphrase recipients exist")
@@ -47,13 +49,41 @@ def build_parser():
 
     guard_scan = commands.add_parser("guard-scan", help="score a package with the ML guard")
     guard_scan.add_argument("-i", "--input", required=True)
-    guard_scan.add_argument("--model")
+
+    from .ml.guard import RETRAINED_MODEL_PATH
 
     guard_train = commands.add_parser("guard-train", help="retrain the ML guard model")
-    guard_train.add_argument("--out")
+    guard_train.add_argument(
+        "--out",
+        default=RETRAINED_MODEL_PATH,
+        help="output path for the retrained model (never the pinned default)",
+    )
     guard_train.add_argument("--samples", type=int, default=200)
 
     return parser
+
+
+_PASSPHRASE_WARNING = "xwing: warning: command-line passphrases are visible in process listings; use --passphrase-stdin"
+
+
+def _passphrase_from_stdin():
+    value = sys.stdin.read()
+    if value.endswith("\n"):
+        value = value[:-1]
+        if value.endswith("\r"):
+            value = value[:-1]
+    return value
+
+
+def _reject_passphrase_conflict(command_line_value, stdin_requested):
+    if stdin_requested and command_line_value is not None:
+        raise ValueError("--passphrase-stdin cannot be combined with -p/--passphrase")
+
+
+def _passphrase_recipient_id(value):
+    if re.fullmatch(r"[0-9a-fA-F]{32}", value) is None:
+        raise ValueError("passphrase recipient id must be exactly 32 hex characters")
+    return bytes.fromhex(value)
 
 
 def _run(arguments):
@@ -68,10 +98,14 @@ def _run(arguments):
         return {"key_id": pair.key_id().hex(), "public_key_bytes": len(pair.public_bytes())}
 
     if arguments.command == "encrypt":
-        if not arguments.recipient and not arguments.passphrase:
+        _reject_passphrase_conflict(arguments.passphrase, arguments.passphrase_stdin)
+        if arguments.passphrase:
+            print(_PASSPHRASE_WARNING, file=sys.stderr)
+        passphrases = [_passphrase_from_stdin()] if arguments.passphrase_stdin else list(arguments.passphrase or [])
+        if not arguments.recipient and not passphrases:
             raise ValueError("at least one recipient is required")
         recipients = [core.Recipient.from_public_bytes(keys.load_recipient(path).public_bytes()) for path in arguments.recipient]
-        recipients.extend(core.Recipient.from_passphrase(value) for value in arguments.passphrase)
+        recipients.extend(core.Recipient.from_passphrase(value) for value in passphrases)
         signer = keys.load_sign_identity(arguments.sign) if arguments.sign else None
         aad = fmt.AAD.from_pairs(arguments.aad)
         return core.encrypt(
@@ -84,6 +118,11 @@ def _run(arguments):
         )
 
     if arguments.command == "decrypt":
+        _reject_passphrase_conflict(arguments.passphrase, arguments.passphrase_stdin)
+        if arguments.passphrase:
+            print(_PASSPHRASE_WARNING, file=sys.stderr)
+        passphrase = _passphrase_from_stdin() if arguments.passphrase_stdin else arguments.passphrase
+        screening = None
         if arguments.guard:
             from .ml.guard import Guard
 
@@ -92,15 +131,18 @@ def _run(arguments):
                 raise ValueError("guard rejected package: " + ", ".join(screening["reasons"]))
         identity = keys.load_identity(arguments.identity) if arguments.identity else None
         verifier = keys.load_signer_public(arguments.verify) if arguments.verify else None
-        return core.decrypt(
+        result = core.decrypt(
             input=arguments.input,
             output=arguments.output,
             identity=identity,
-            passphrase=arguments.passphrase,
+            passphrase=passphrase,
             verify_public_key=verifier,
-            passphrase_key_id=(bytes.fromhex(arguments.passphrase_recipient_id) if arguments.passphrase_recipient_id else None),
+            passphrase_key_id=(_passphrase_recipient_id(arguments.passphrase_recipient_id) if arguments.passphrase_recipient_id else None),
             require_signature=arguments.require_signature,
         )
+        if screening is not None:
+            result["guard_risk_flagged"] = screening["risk_flagged"]
+        return result
 
     if arguments.command == "inspect":
         return core.inspect(arguments.input)
@@ -108,20 +150,20 @@ def _run(arguments):
     if arguments.command == "guard-scan":
         from .ml.guard import Guard
 
-        return Guard(model_path=arguments.model).score(arguments.input)
+        return Guard().score(arguments.input)
 
     if arguments.command == "guard-train":
-        from .ml.guard import DEFAULT_MODEL_PATH
+        from .ml.guard import RETRAINED_MODEL_PATH
         from .ml.train_guard import train
 
-        return train(output=arguments.out or DEFAULT_MODEL_PATH, samples=arguments.samples)
+        return train(output=arguments.out or RETRAINED_MODEL_PATH, samples=arguments.samples)
 
     raise ValueError("unknown command")
 
 
 def main(argv=None):
-    arguments = build_parser().parse_args(argv)
     try:
+        arguments = build_parser().parse_args(argv)
         result = _run(arguments)
     except fmt.UnsupportedSuiteError:
         print("xwing: unsupported suite", file=sys.stderr)
@@ -141,5 +183,10 @@ def main(argv=None):
     except (OSError, ValueError) as error:
         print("xwing: " + str(error), file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        return 130
+    except Exception:
+        print("xwing: internal error", file=sys.stderr)
+        return 7
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0

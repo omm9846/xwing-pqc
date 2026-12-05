@@ -1,0 +1,20 @@
+[project]
+name = "xwing-demo"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "cryptography==50.0.2",
+    "argon2-cffi==25.1.0",
+    "cbor2==6.3.0",
+    "numpy==2.5.5",
+    "scikit-learn==1.9.1",
+    "joblib==1.6.0",
+    "flask==3.1.3",
+]
+
+[tool.bandit]
+exclude_dirs = ["aurelion/redteam", "aurelion/tests", "tests", "redteam", "__pycache__", ".vercel"]
+skips = ["B311", "B110"]
+
+[tool.vercel]
+entrypoint = "web.demo:app"

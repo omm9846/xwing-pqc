@@ -1,3 +1,6 @@
+import hashlib
+import hmac
+import io
 import math
 import os
 from pathlib import Path
@@ -39,6 +42,14 @@ FEATURE_NAMES = [
 ]
 
 DEFAULT_MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "guard.joblib"
+RETRAINED_MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "guard.retrained.joblib"
+MODEL_SHA256 = "fe39d7825e7c8b6986170778f7cea0f408fe18b14fe252724457d4fa2b381ce9"
+BUNDLE_KEYS = ("scaler", "isolation", "classifier", "threshold", "feature_names")
+ESTIMATOR_METHODS = {
+    "scaler": "transform",
+    "isolation": "score_samples",
+    "classifier": "predict_proba",
+}
 
 
 def _entropy(sample):
@@ -100,10 +111,38 @@ def extract_features(path):
     return np.asarray([values], dtype=np.float64)
 
 
+def _validate_estimator(name, estimator, method):
+    from sklearn.base import BaseEstimator
+
+    if not isinstance(estimator, BaseEstimator):
+        raise ValueError("guard model bundle: " + name + " must be a sklearn estimator")
+    if not any(cls.__module__.startswith("sklearn.") for cls in type(estimator).__mro__):
+        raise ValueError("guard model bundle: " + name + " must come from a sklearn module")
+    if not callable(getattr(type(estimator), method, None)):
+        raise ValueError("guard model bundle: " + name + " must provide " + method + "()")
+
+
+def _validate_bundle(bundle):
+    if not isinstance(bundle, dict):
+        raise ValueError("guard model bundle must be a dict")
+    missing = [key for key in BUNDLE_KEYS if key not in bundle]
+    if missing:
+        raise ValueError("guard model bundle is missing keys: " + ", ".join(missing))
+    if list(bundle["feature_names"]) != FEATURE_NAMES:
+        raise ValueError("guard model feature_names do not match FEATURE_NAMES")
+    for name, method in ESTIMATOR_METHODS.items():
+        _validate_estimator(name, bundle[name], method)
+
+
 class Guard:
-    def __init__(self, model_path=None, bundle=None):
+    def __init__(self, bundle=None):
         if bundle is None:
-            bundle = joblib.load(model_path or DEFAULT_MODEL_PATH)
+            data = DEFAULT_MODEL_PATH.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()
+            if not hmac.compare_digest(digest, MODEL_SHA256):
+                raise ValueError("guard model integrity check failed: SHA-256 mismatch")
+            bundle = joblib.load(io.BytesIO(data))
+        _validate_bundle(bundle)
         self.scaler = bundle["scaler"]
         self.isolation = bundle["isolation"]
         self.classifier = bundle["classifier"]
@@ -112,6 +151,11 @@ class Guard:
 
     @classmethod
     def train(cls, paths, labels, output=None):
+        if output is not None and Path(output).resolve() == DEFAULT_MODEL_PATH.resolve():
+            raise ValueError(
+                "refusing to overwrite the pinned guard model; retrain to another path "
+                "and update MODEL_SHA256 explicitly to replace it"
+            )
         from sklearn.ensemble import IsolationForest, RandomForestClassifier
         from sklearn.preprocessing import StandardScaler
 
@@ -163,6 +207,9 @@ class Guard:
         return cls(bundle=bundle)
 
     def score(self, path):
+        """Heuristic triage only, not a security gate: hard structural failures
+        reject unconditionally; the ML risk is an advisory (risk_flagged) signal.
+        """
         features = extract_features(path)
         scaled = self.scaler.transform(features)
         isolation_raw = float(self.isolation.score_samples(scaled)[0])
@@ -179,12 +226,19 @@ class Guard:
             reasons.append("unexpected trailing bytes")
         if names["magic_ok"] == 0:
             reasons.append("bad magic")
+        structural_failures = bool(
+            names["parse_failed"]
+            or names["magic_ok"] == 0
+            or names["trailing_bytes"] != 0
+            or names["duplicate_key_ids"] > 0
+        )
         if not reasons:
             reasons.append("structure within learned profile")
         return {
             "path": os.fspath(path),
             "risk": round(risk, 4),
             "threshold": self.threshold,
-            "rejected": risk >= self.threshold,
+            "risk_flagged": bool(risk >= self.threshold),
+            "rejected": structural_failures,
             "reasons": reasons,
         }
