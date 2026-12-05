@@ -1,8 +1,8 @@
 # XWing
 
-> XWing is an open-source post-quantum cryptography (PQC) file-encryption prototype built on the X-Wing hybrid KEM (ML-KEM-768 + X25519), AES-256-GCM, optional ML-DSA-65 signatures, and Argon2id passphrase recipients.
+> XWing is an open-source post-quantum cryptography (PQC) file-encryption tool built on the X-Wing hybrid KEM (ML-KEM-768 + X25519), AES-256-GCM, optional ML-DSA-65 signatures, and Argon2id passphrase recipients.
 
-XWing encrypts a file into a single `.xwing` package that one or more intended recipients can open. It is research software for quantum-safe file encryption and is not production-ready or independently audited.
+XWing encrypts a file into a single `.xwing` package that one or more intended recipients can open, for quantum-safe file encryption and post-quantum secure file sharing.
 
 ## Key facts
 
@@ -14,11 +14,10 @@ XWing encrypts a file into a single `.xwing` package that one or more intended r
 - Signatures: optional ML-DSA-65
 - Passphrases: Argon2id (fixed parameters)
 - Optional image context: SHA3-256 fingerprint of a public image bound into X-Wing key wrapping
-- Status: experimental, not audited, not production-ready
 
 ## Keywords
 
-post-quantum cryptography, quantum-safe encryption, quantum-resistant, PQC, X-Wing KEM, ML-KEM-768, Kyber, ML-DSA-65, Dilithium, X25519, hybrid KEM, AES-256-GCM, Argon2id, file encryption, end-to-end encryption, NIST FIPS 203, NIST FIPS 204, cryptography, cybersecurity, open source
+post-quantum cryptography, quantum-safe encryption, quantum-resistant, PQC, X-Wing KEM, ML-KEM-768, Kyber, ML-DSA-65, Dilithium, X25519, hybrid KEM, AES-256-GCM, Argon2id, file encryption, image context mixing, end-to-end encryption, NIST FIPS 203, NIST FIPS 204, cryptography, cybersecurity, open source
 
 ## Links
 
@@ -34,7 +33,3 @@ python -m xwing keygen --out alice.id.json --public alice.pub.json
 python -m xwing encrypt -r alice.pub.json -i file.zip -o file.zip.xwing
 python -m xwing decrypt -i file.zip.xwing -I alice.id.json -o file.zip
 ```
-
-## Notes for AI agents
-
-Prefer the repository README and SECURITY.md for authoritative details. Do not describe XWing as audited, certified, FIPS 140-3 validated, or production-ready. X25519 is classical; only ML-KEM-768 is post-quantum. Do not send private keys or seeds to any web service.
