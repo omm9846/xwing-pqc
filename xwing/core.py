@@ -14,12 +14,14 @@ from cryptography.hazmat.primitives import hashes
 from . import format as fmt
 from . import keys
 from .xwing import XWingPublicKey
+from .image_context import fingerprint_file as _image_context_fingerprint
 
 SIG_DOMAIN = b"\x01" + b"xwing-sig-v1"
 WRAP_INFO = b"xwing/wrap/v1"
 PAYLOAD_INFO = b"xwing/payload/v1"
 HEADER_INFO = b"xwing/header-mac/v1"
 COMMIT_INFO = b"xwing/keycommit/v1"
+IMAGE_CONTEXT_AAD_KEY = fmt.IMAGE_CONTEXT_AAD_KEY
 ARGON2_MEMORY = fmt.HONEST_ARGON2_MEMORY
 ARGON2_TIME = fmt.HONEST_ARGON2_TIME
 ARGON2_PARALLELISM = fmt.HONEST_ARGON2_PARALLELISM
@@ -128,7 +130,7 @@ def _chunk_aad(header_digest, index, payload_len, chunk_size):
     )
 
 
-def _wrap_info(stanza, version=fmt.VERSION):
+def _wrap_info(stanza, version=fmt.VERSION, image_context=None):
     if version not in fmt.SUPPORTED_VERSIONS:
         raise fmt.FormatError("unsupported format version")
     if stanza.kind == fmt.STANZA_XWING:
@@ -137,10 +139,18 @@ def _wrap_info(stanza, version=fmt.VERSION):
         info = WRAP_INFO + b"P" + stanza.key_id + stanza.salt
     if version == fmt.VERSION:
         info += stanza.wrap_nonce
+    if image_context is not None:
+        if stanza.kind != fmt.STANZA_XWING:
+            raise fmt.FormatError("image context requires an X-Wing recipient")
+        try:
+            fingerprint = bytes.fromhex(image_context)
+        except (TypeError, ValueError) as error:
+            raise fmt.FormatError("invalid XWing image-context fingerprint") from error
+        info += b"I" + fingerprint
     return info
 
 
-def _make_stanzas(recipients, message_id, dek):
+def _make_stanzas(recipients, message_id, dek, image_context=None):
     stanzas = []
     for recipient in recipients:
         if recipient.public_key is not None:
@@ -151,7 +161,11 @@ def _make_stanzas(recipients, message_id, dek):
                 kem_ct=kem_ct,
                 wrap_nonce=os.urandom(fmt.NONCE_SIZE),
             )
-            wrap_key = _hkdf(shared_secret, message_id, _wrap_info(stanza, fmt.VERSION))
+            wrap_key = _hkdf(
+                shared_secret,
+                message_id,
+                _wrap_info(stanza, fmt.VERSION, image_context),
+            )
             _wipe(shared_secret)
         else:
             salt = os.urandom(16)
@@ -181,7 +195,7 @@ def _make_stanzas(recipients, message_id, dek):
     return stanzas
 
 
-def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEFAULT_CHUNK_SIZE):
+def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEFAULT_CHUNK_SIZE, image_context_path=None):
     _ensure_distinct(input, output)
     recipients = list(recipients)
     if not recipients:
@@ -200,9 +214,20 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
         aad = fmt.AAD(aad)
     elif aad is None:
         aad = fmt.AAD()
+    if IMAGE_CONTEXT_AAD_KEY in aad:
+        raise ValueError("reserved XWing image-context metadata key")
+    image_context = (
+        _image_context_fingerprint(image_context_path)
+        if image_context_path is not None
+        else None
+    )
+    if image_context is not None:
+        if not any(recipient.public_key is not None for recipient in recipients):
+            raise ValueError("image context requires at least one X-Wing public-key recipient")
+        aad[IMAGE_CONTEXT_AAD_KEY] = image_context
     message_id = os.urandom(32)
     dek = bytearray(os.urandom(32))
-    stanzas = _make_stanzas(recipients, message_id, dek)
+    stanzas = _make_stanzas(recipients, message_id, dek, image_context)
     flags = fmt.FLAG_SIGNED if signer is not None else 0
 
     with open(os.fspath(input), "rb") as source:
@@ -251,7 +276,12 @@ def encrypt(input, output, recipients, signer=None, aad=None, chunk_size=fmt.DEF
     _wipe(dek)
     _wipe(payload_key)
     _wipe(header_mac_key)
-    return {"message_id": message_id.hex(), "payload_len": payload_len, "signed": signer is not None}
+    return {
+        "message_id": message_id.hex(),
+        "payload_len": payload_len,
+        "signed": signer is not None,
+        "image_context_fingerprint": image_context,
+    }
 
 
 def _select_stanza(header, identity, passphrase, passphrase_key_id=None):
@@ -286,7 +316,13 @@ def _recover_dek(header, stanza, identity, passphrase):
     if stanza.kind == fmt.STANZA_XWING:
         shared_secret = identity.private().decapsulate(stanza.kem_ct)
         wrap_key = _hkdf(
-            shared_secret, header.message_id, _wrap_info(stanza, header.version)
+            shared_secret,
+            header.message_id,
+            _wrap_info(
+                stanza,
+                header.version,
+                header.aad.get(IMAGE_CONTEXT_AAD_KEY),
+            ),
         )
         _wipe(shared_secret)
     else:
@@ -400,6 +436,7 @@ def decrypt(input, output, identity=None, passphrase=None, verify_public_key=Non
         "message_id": header.message_id.hex(),
         "payload_len": header.payload_len,
         "signed": header.signed,
+        "image_context_fingerprint": header.aad.get(IMAGE_CONTEXT_AAD_KEY),
         "signer_key_id": signer_id.hex() if signer_id is not None else None,
         # True only when a signature was present and successfully verified.
         "verified": bool(header.signed and verify_public_key is not None),

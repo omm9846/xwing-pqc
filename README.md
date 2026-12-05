@@ -17,11 +17,15 @@
 - Encrypts in authenticated chunks and binds format metadata to prevent tampering.
 - Ships a CLI, a red-team harness, and a local browser inspector. The HTTP demo is intentionally disabled.
 
+### Optional image context ("ICM")
+
+XWing can bind a **public image** to a package as reproducible, authenticated key-derivation context (`--image-context IMAGE` or `--image-context-random DIRECTORY`). The image is hashed with SHA3-256 and the fingerprint is mixed into X-Wing key wrapping. This is **not** entropy, **not** a security upgrade, and it never fetches remote URLs during encryption or decryption. See [docs/image-context-mixing.md](docs/image-context-mixing.md).
+
 XWing is designed for **quantum-safe file encryption**, **post-quantum secure file sharing**, and research into **hybrid post-quantum cryptography** built on **NIST FIPS 203 (ML-KEM)** and **NIST FIPS 204 (ML-DSA)**.
 
 ## Keywords
 
-`post-quantum cryptography` · `quantum-safe encryption` · `quantum-resistant` · `PQC` · `X-Wing KEM` · `ML-KEM-768` · `Kyber` · `ML-DSA-65` · `Dilithium` · `X25519` · `hybrid KEM` · `AES-256-GCM` · `Argon2id` · `file encryption` · `end-to-end encryption` · `NIST FIPS 203` · `NIST FIPS 204` · `cryptography` · `cybersecurity` · `privacy` · `open source`
+`post-quantum cryptography` · `quantum-safe encryption` · `quantum-resistant` · `PQC` · `X-Wing KEM` · `ML-KEM-768` · `Kyber` · `ML-DSA-65` · `Dilithium` · `X25519` · `hybrid KEM` · `AES-256-GCM` · `Argon2id` · `file encryption` · `image context mixing` · `end-to-end encryption` · `NIST FIPS 203` · `NIST FIPS 204` · `cryptography` · `cybersecurity` · `privacy` · `open source`
 
 ## Quick start
 

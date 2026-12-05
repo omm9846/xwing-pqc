@@ -13,6 +13,7 @@ XWing encrypts a file into a single `.xwing` package that one or more intended r
 - AEAD: AES-256-GCM, authenticated chunking
 - Signatures: optional ML-DSA-65
 - Passphrases: Argon2id (fixed parameters)
+- Optional image context: SHA3-256 fingerprint of a public image bound into X-Wing key wrapping
 - Status: experimental, not audited, not production-ready
 
 ## Keywords

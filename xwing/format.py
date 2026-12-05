@@ -12,6 +12,7 @@ MAX_HEADER_SIZE = 2 * 1024 * 1024
 MAX_STANZAS = 64
 MAX_AAD_ENTRIES = 64
 MAX_AAD_BYTES = 4096
+IMAGE_CONTEXT_AAD_KEY = "xwing_image_context_v1"
 MIN_CHUNK_SIZE = 4096
 MAX_CHUNK_SIZE = 1 << 20
 MAX_CHUNKS = 1 << 20
@@ -84,6 +85,9 @@ def validate_aad(aad):
             raise FormatError("aad keys and values must be strings")
         if len(key) > 128 or len(value) > 512:
             raise FormatError("aad entry too long")
+        if key == IMAGE_CONTEXT_AAD_KEY:
+            if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
+                raise FormatError("invalid XWing image-context fingerprint")
     encoded = cbor2.dumps(dict(aad), canonical=True)
     if len(encoded) > MAX_AAD_BYTES:
         raise FormatError("aad too large")
