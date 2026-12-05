@@ -1,5 +1,5 @@
 # Pinned to exact versions known to work together, for reproducibility.
-cryptography==50.0.2
+cryptography==51.0.0
 argon2-cffi==25.1.0
 cbor2==6.3.0
 numpy==2.5.5
