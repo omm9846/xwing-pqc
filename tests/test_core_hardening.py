@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from aurelion import KeyPair, Recipient, SignKeyPair, decrypt, encrypt
-from aurelion import format as fmt
-from aurelion import core
+from xwing import KeyPair, Recipient, SignKeyPair, decrypt, encrypt
+from xwing import format as fmt
+from xwing import core
 
 
 class CoreHardeningTests(unittest.TestCase):
@@ -21,12 +21,12 @@ class CoreHardeningTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def assert_clean(self):
-        self.assertEqual(list(self.directory.glob(".aurelion-*")), [])
+        self.assertEqual(list(self.directory.glob(".xwing-*")), [])
 
     def test_bad_signature_writes_no_plaintext_or_temp_files(self):
         source = self.directory / "signed.src"
         source.write_bytes(b"secret plaintext" * 8)
-        package = self.directory / "signed.aurelion"
+        package = self.directory / "signed.xwing"
         encrypt(
             source,
             package,
@@ -35,7 +35,7 @@ class CoreHardeningTests(unittest.TestCase):
         )
         data = bytearray(package.read_bytes())
         data[-1] ^= 1
-        tampered = self.directory / "tampered.aurelion"
+        tampered = self.directory / "tampered.xwing"
         tampered.write_bytes(bytes(data))
 
         output = self.directory / "bad-signature.out"
@@ -76,7 +76,7 @@ class CoreHardeningTests(unittest.TestCase):
         self.assertEqual(alias.read_bytes(), payload)
         self.assert_clean()
 
-        package = self.directory / "link.aurelion"
+        package = self.directory / "link.xwing"
         encrypt(
             source,
             package,
@@ -107,7 +107,7 @@ class CoreHardeningTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(), payload)
             self.assertEqual(alias.read_bytes(), payload)
 
-            package = self.directory / "open.aurelion"
+            package = self.directory / "open.xwing"
             encrypt(
                 source,
                 package,
@@ -125,7 +125,7 @@ class CoreHardeningTests(unittest.TestCase):
     def test_wrap_nonces_are_nonzero_and_distinct(self):
         source = self.directory / "two.src"
         source.write_bytes(b"two recipients")
-        package = self.directory / "two.aurelion"
+        package = self.directory / "two.xwing"
         other = KeyPair.generate()
         encrypt(
             source,

@@ -1,9 +1,32 @@
 cff-version: 1.2.0
 message: "If you use XWing in research, please cite the project repository and the relevant cryptographic standards."
 title: "XWing"
+abstract: "XWing is an open-source post-quantum cryptography (PQC) file-encryption prototype using the X-Wing hybrid KEM (ML-KEM-768 + X25519), AES-256-GCM, optional ML-DSA-65 signatures, and Argon2id passphrase recipients."
 type: software
 authors:
   - family-names: Soni
     given-names: Om
-repository-code: "https://github.com/omm9846/pqc"
+repository-code: "https://github.com/omm9846/xwing-pqc"
+url: "https://github.com/omm9846/xwing-pqc"
 license: Apache-2.0
+keywords:
+  - post-quantum cryptography
+  - quantum-safe encryption
+  - quantum-resistant
+  - PQC
+  - X-Wing KEM
+  - ML-KEM-768
+  - Kyber
+  - ML-DSA-65
+  - Dilithium
+  - X25519
+  - hybrid KEM
+  - AES-256-GCM
+  - Argon2id
+  - file encryption
+  - end-to-end encryption
+  - NIST FIPS 203
+  - NIST FIPS 204
+  - cryptography
+  - cybersecurity
+  - open source

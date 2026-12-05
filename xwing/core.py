@@ -15,11 +15,11 @@ from . import format as fmt
 from . import keys
 from .xwing import XWingPublicKey
 
-SIG_DOMAIN = b"\x01" + b"aurelion-sig-v1"
-WRAP_INFO = b"aurelion/wrap/v1"
-PAYLOAD_INFO = b"aurelion/payload/v1"
-HEADER_INFO = b"aurelion/header-mac/v1"
-COMMIT_INFO = b"aurelion/keycommit/v1"
+SIG_DOMAIN = b"\x01" + b"xwing-sig-v1"
+WRAP_INFO = b"xwing/wrap/v1"
+PAYLOAD_INFO = b"xwing/payload/v1"
+HEADER_INFO = b"xwing/header-mac/v1"
+COMMIT_INFO = b"xwing/keycommit/v1"
 ARGON2_MEMORY = fmt.HONEST_ARGON2_MEMORY
 ARGON2_TIME = fmt.HONEST_ARGON2_TIME
 ARGON2_PARALLELISM = fmt.HONEST_ARGON2_PARALLELISM
@@ -100,7 +100,7 @@ def _ensure_distinct_opened(source, destination_path):
 @contextmanager
 def _atomic_output(path):
     directory = os.path.dirname(os.path.abspath(os.fspath(path))) or "."
-    descriptor, temporary = tempfile.mkstemp(prefix=".aurelion-", dir=directory)
+    descriptor, temporary = tempfile.mkstemp(prefix=".xwing-", dir=directory)
     try:
         with os.fdopen(descriptor, "wb") as handle:
             yield handle

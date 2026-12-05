@@ -9,8 +9,8 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from aurelion import AAD, KeyPair, Recipient, SignKeyPair, decrypt, encrypt, inspect
-from aurelion import core, format as fmt, keys
+from xwing import AAD, KeyPair, Recipient, SignKeyPair, decrypt, encrypt, inspect
+from xwing import core, format as fmt, keys
 
 
 class Round2CoreTests(unittest.TestCase):
@@ -68,7 +68,7 @@ class Round2CoreTests(unittest.TestCase):
 
     def test_legacy_v2_package_decrypts(self):
         plaintext = b"legacy version two payload"
-        package = self.craft_legacy_package("legacy.aurelion", plaintext)
+        package = self.craft_legacy_package("legacy.xwing", plaintext)
         self.assertEqual(inspect(package)["version"], fmt.LEGACY_VERSION)
         output = self.directory / "legacy.out"
         decrypt(package, output, identity=self.identity)
@@ -77,7 +77,7 @@ class Round2CoreTests(unittest.TestCase):
     def test_v3_package_decrypts(self):
         plaintext = b"version three payload"
         source = self.write("current.src", plaintext)
-        package = self.directory / "current.aurelion"
+        package = self.directory / "current.xwing"
         encrypt(source, package, [Recipient.from_public_bytes(self.identity.public_bytes())])
         details = inspect(package)
         self.assertEqual(details["version"], fmt.VERSION)
@@ -97,7 +97,7 @@ class Round2CoreTests(unittest.TestCase):
     def test_inspect_rejects_bad_signature_len(self):
         source = self.write("signed.src", b"signed payload")
         signer = SignKeyPair.generate()
-        package = self.directory / "signed.aurelion"
+        package = self.directory / "signed.xwing"
         encrypt(
             source,
             package,
@@ -111,13 +111,13 @@ class Round2CoreTests(unittest.TestCase):
         trailer_start = len(data) - fmt.trailer_length(core.MLDSA65_SIGNATURE_SIZE)
         length_offset = trailer_start + fmt.SIGNER_KEY_ID_SIZE
         data[length_offset : length_offset + 4] = struct.pack(">I", 3308)
-        self.write("bad-len.aurelion", bytes(data))
+        self.write("bad-len.xwing", bytes(data))
         with self.assertRaises(fmt.FormatError):
-            inspect(self.directory / "bad-len.aurelion")
+            inspect(self.directory / "bad-len.xwing")
 
-        self.write("short-trailer.aurelion", bytes(data[:-1]))
+        self.write("short-trailer.xwing", bytes(data[:-1]))
         with self.assertRaises(fmt.FormatError):
-            inspect(self.directory / "short-trailer.aurelion")
+            inspect(self.directory / "short-trailer.xwing")
 
     def test_hard_link_destination_still_rejected_after_source_open(self):
         source = self.write("linked.src", b"do not overwrite")

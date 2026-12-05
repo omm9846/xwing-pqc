@@ -6,7 +6,7 @@ from .hammer import Campaign
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="AURELION high-volume hostile barrage")
+    parser = argparse.ArgumentParser(description="XWing high-volume hostile barrage")
     parser.add_argument("--seeds", type=int, default=5)
     parser.add_argument("--attacks", type=int, default=220)
     arguments = parser.parse_args(argv)

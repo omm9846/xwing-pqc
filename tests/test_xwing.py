@@ -2,11 +2,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from aurelion import AAD, KeyPair, Recipient, SignKeyPair, core, decrypt, encrypt, inspect
-from aurelion import format as fmt
+from xwing import AAD, KeyPair, Recipient, SignKeyPair, core, decrypt, encrypt, inspect
+from xwing import format as fmt
 
 
-class AurelionTests(unittest.TestCase):
+class XWingTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.directory = Path(self.temporary.name)
@@ -37,13 +37,16 @@ class AurelionTests(unittest.TestCase):
         self.assertEqual(first.public_bytes(), second.public_bytes())
         self.assertEqual(len(first.public_bytes()), 1216)
 
-    def test_xwing_rejects_low_order_x25519_ciphertext(self):
+    def test_xwing_low_order_x25519_ciphertext_is_deterministic(self):
         _, ciphertext = self.alice.public_key().encapsulate()
-        # An all-zero X25519 u-coordinate produces an all-zero shared secret.
-        # The backend rejects it; XWing must not replace it with random bytes.
+        # RFC 7748 gives an all-zero X25519 shared secret for low-order inputs.
+        # Decapsulation must fold that value in deterministically, never raise
+        # or substitute random bytes.
         malformed = ciphertext[:-32] + bytes(32)
-        with self.assertRaises(ValueError):
-            self.alice.private().decapsulate(malformed)
+        first = self.alice.private().decapsulate(malformed)
+        second = self.alice.private().decapsulate(malformed)
+        self.assertEqual(len(first), 32)
+        self.assertEqual(first, second)
 
     def test_xwing_rejects_low_order_recipient_public_key(self):
         public_bytes = self.alice.public_bytes()[:-32] + bytes(32)
@@ -51,9 +54,9 @@ class AurelionTests(unittest.TestCase):
             core.XWingPublicKey(public_bytes).encapsulate()
 
     def test_round_trip_small_and_empty(self):
-        for name, payload in [("small.bin", b"aurelion" * 17), ("empty.bin", b"")]:
+        for name, payload in [("small.bin", b"xwing" * 17), ("empty.bin", b"")]:
             source = self.write(name, payload)
-            package = self.directory / (name + ".aurelion")
+            package = self.directory / (name + ".xwing")
             encrypt(source, package, [Recipient.from_public_bytes(self.alice.public_bytes())])
             output = self.directory / (name + ".out")
             result = decrypt(package, output, identity=self.alice)
@@ -63,7 +66,7 @@ class AurelionTests(unittest.TestCase):
     def test_round_trip_multi_chunk(self):
         payload = bytes(range(256)) * 900
         source = self.write("large.bin", payload)
-        package = self.directory / "large.aurelion"
+        package = self.directory / "large.xwing"
         encrypt(
             source,
             package,
@@ -77,7 +80,7 @@ class AurelionTests(unittest.TestCase):
 
     def test_signed_round_trip_and_wrong_signer(self):
         source = self.write("signed.bin", b"authenticate me")
-        package = self.directory / "signed.aurelion"
+        package = self.directory / "signed.xwing"
         encrypt(
             source,
             package,
@@ -100,7 +103,7 @@ class AurelionTests(unittest.TestCase):
 
     def test_passphrase_recipient(self):
         source = self.write("secret.bin", b"passphrase payload")
-        package = self.directory / "secret.aurelion"
+        package = self.directory / "secret.xwing"
         encrypt(source, package, [Recipient.from_passphrase("correct horse")])
         output = self.directory / "secret.out"
         decrypt(package, output, passphrase="correct horse")
@@ -114,7 +117,7 @@ class AurelionTests(unittest.TestCase):
 
     def test_multi_recipient(self):
         source = self.write("shared.bin", b"for two recipients")
-        package = self.directory / "shared.aurelion"
+        package = self.directory / "shared.xwing"
         encrypt(
             source,
             package,
@@ -130,14 +133,14 @@ class AurelionTests(unittest.TestCase):
 
     def test_wrong_recipient(self):
         source = self.write("private.bin", b"alice only")
-        package = self.directory / "private.aurelion"
+        package = self.directory / "private.xwing"
         encrypt(source, package, [Recipient.from_public_bytes(self.alice.public_bytes())])
         with self.assertRaises(fmt.NoRecipientError):
             decrypt(package, self.directory / "nope.out", identity=self.bob)
 
     def test_tamper_header_and_payload(self):
         source = self.write("tamper.bin", b"do not modify")
-        package = self.directory / "tamper.aurelion"
+        package = self.directory / "tamper.xwing"
         encrypt(source, package, [Recipient.from_public_bytes(self.alice.public_bytes())])
         details = inspect(package)
         original = package.read_bytes()
@@ -154,7 +157,7 @@ class AurelionTests(unittest.TestCase):
 
     def test_truncated_package(self):
         source = self.write("truncate.bin", b"truncate me")
-        package = self.directory / "truncate.aurelion"
+        package = self.directory / "truncate.xwing"
         encrypt(source, package, [Recipient.from_public_bytes(self.alice.public_bytes())])
         package.write_bytes(package.read_bytes()[:-4])
         with self.assertRaises(fmt.FormatError):
@@ -162,7 +165,7 @@ class AurelionTests(unittest.TestCase):
 
     def test_inspect(self):
         source = self.write("inspect.bin", b"inspect")
-        package = self.directory / "inspect.aurelion"
+        package = self.directory / "inspect.xwing"
         encrypt(
             source,
             package,
@@ -179,7 +182,7 @@ class AurelionTests(unittest.TestCase):
 
     def test_signed_package_requires_verifier(self):
         source = self.write("mustverify.bin", b"verify me")
-        package = self.directory / "mustverify.aurelion"
+        package = self.directory / "mustverify.xwing"
         encrypt(
             source,
             package,
@@ -190,7 +193,7 @@ class AurelionTests(unittest.TestCase):
             decrypt(package, self.directory / "unverified.out", identity=self.alice)
 
     def test_chunk_size_is_authenticated_for_empty_payload(self):
-        package = self.directory / "empty.aurelion"
+        package = self.directory / "empty.xwing"
         encrypt(
             self.write("empty.bin", b""),
             package,
@@ -204,7 +207,7 @@ class AurelionTests(unittest.TestCase):
 
     def test_key_commitment_is_authenticated(self):
         source = self.write("commit.bin", b"commitment")
-        package = self.directory / "commit.aurelion"
+        package = self.directory / "commit.xwing"
         encrypt(source, package, [Recipient.from_public_bytes(self.alice.public_bytes())])
         data = bytearray(package.read_bytes())
         data[46] ^= 1

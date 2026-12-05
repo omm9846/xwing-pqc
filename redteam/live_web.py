@@ -10,8 +10,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from aurelion import AAD, KeyPair, Recipient, SignKeyPair, encrypt
-from aurelion import core, format as fmt
+from xwing import AAD, KeyPair, Recipient, SignKeyPair, encrypt
+from xwing import core, format as fmt
 
 DEFAULT_HOST = "xwing-beta.vercel.app"
 LEAK = re.compile(
@@ -153,7 +153,7 @@ class LiveCampaign:
     def crypto_attacks(self, key, package, package_b64):
         seed = B64(key.seed())
         with tempfile.TemporaryDirectory(prefix="xwing-live-") as directory:
-            source = Path(directory) / "p.aurelion"
+            source = Path(directory) / "p.xwing"
             for name, mutate in {
                 "flip-commitment": lambda d: d[:46] + bytes([d[46] ^ 1]) + d[47:],
                 "flip-magic": lambda d: bytes([d[0] ^ 1]) + d[1:],
@@ -170,7 +170,7 @@ class LiveCampaign:
                 )
 
             signer = SignKeyPair.generate()
-            signed = Path(directory) / "signed.aurelion"
+            signed = Path(directory) / "signed.xwing"
             plain = Path(directory) / "plain.bin"
             plain.write_bytes(b"signed package")
             encrypt(plain, signed, [Recipient.from_public_bytes(key.public_bytes())], signer=signer)
@@ -181,7 +181,7 @@ class LiveCampaign:
                 status == 400 and self.clean(body),
                 f"status={status}",
             )
-            passphrase_pkg = Path(directory) / "pass.aurelion"
+            passphrase_pkg = Path(directory) / "pass.xwing"
             encrypt(plain, passphrase_pkg, [Recipient.from_passphrase("live-secret")])
             status, body, _ = self.post("/decrypt", {
                 "seed": seed, "package": B64(passphrase_pkg.read_bytes()),

@@ -54,7 +54,7 @@ def build_dataset(root, samples=200):
         source = root / f"legit-{index}.bin"
         size = rng.choice([0, 1, 37, 900, 5000, 20000, 70000])
         source.write_bytes(os.urandom(size))
-        package = root / f"legit-{index}.aurelion"
+        package = root / f"legit-{index}.xwing"
         recipients = _make_recipients(rng, identities, passphrases)
         signer = signers[index % len(signers)] if rng.random() < 0.3 else None
         encrypt(
@@ -67,7 +67,7 @@ def build_dataset(root, samples=200):
         )
         legitimate.append(package)
         hostile_payload = _mutate(package.read_bytes(), rng)
-        hostile_path = root / f"hostile-{index}.aurelion"
+        hostile_path = root / f"hostile-{index}.xwing"
         hostile_path.write_bytes(hostile_payload)
         hostile.append(hostile_path)
     for index in range(40):
@@ -80,7 +80,7 @@ def build_dataset(root, samples=200):
 def train(output=None, samples=200):
     if output is None:
         output = RETRAINED_MODEL_PATH
-    with tempfile.TemporaryDirectory(prefix="aurelion-train-") as directory:
+    with tempfile.TemporaryDirectory(prefix="xwing-train-") as directory:
         root = Path(directory)
         legitimate, hostile = build_dataset(root, samples=samples)
         paths = legitimate + hostile

@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from aurelion.cli import build_parser, main
-from aurelion.ml.guard import FEATURE_NAMES, Guard
+from xwing.cli import build_parser, main
+from xwing.ml.guard import FEATURE_NAMES, Guard
 
 
 class GuardCliTests(unittest.TestCase):
@@ -82,7 +82,7 @@ class GuardCliTests(unittest.TestCase):
 
     def test_passphrase_stdin_round_trip(self):
         source = self.write("secret.bin", b"stdin passphrase payload")
-        package = self.directory / "secret.aurelion"
+        package = self.directory / "secret.xwing"
         output = self.directory / "secret.out"
         with patch("sys.stdin", io.StringIO("correct horse\n")), contextlib.redirect_stdout(io.StringIO()):
             status = main(

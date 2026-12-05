@@ -11,10 +11,10 @@ from cryptography.hazmat.primitives.asymmetric.mldsa import (
 from . import format as fmt
 from .xwing import XWingPrivateKey, XWingPublicKey
 
-IDENTITY_TYPE = "aurelion/xwing-identity-v1"
-RECIPIENT_TYPE = "aurelion/xwing-recipient-v1"
-SIGN_IDENTITY_TYPE = "aurelion/mldsa65-signing-v1"
-SIGNER_TYPE = "aurelion/mldsa65-signer-v1"
+IDENTITY_TYPE = "xwing/xwing-identity-v1"
+RECIPIENT_TYPE = "xwing/xwing-recipient-v1"
+SIGN_IDENTITY_TYPE = "xwing/mldsa65-signing-v1"
+SIGNER_TYPE = "xwing/mldsa65-signer-v1"
 
 
 def _encode(data):
@@ -154,7 +154,7 @@ class SignKeyPair:
 def load_identity(path):
     data = _read_json(path)
     if data.get("type") != IDENTITY_TYPE:
-        raise ValueError("not a aurelion X-Wing identity")
+        raise ValueError("not a xwing X-Wing identity")
     seed = _decode(data["seed"])
     expected = _decode(data["public"])
     pair = KeyPair.from_seed_bytes(seed)
@@ -166,7 +166,7 @@ def load_identity(path):
 def load_recipient(path):
     data = _read_json(path)
     if data.get("type") != RECIPIENT_TYPE:
-        raise ValueError("not a aurelion X-Wing recipient")
+        raise ValueError("not a xwing X-Wing recipient")
     if data.get("suite") != fmt.SUITE_XWING_AES256GCM:
         raise ValueError("unsupported recipient suite")
     return XWingPublicKey(_decode(data["public"]))
@@ -175,7 +175,7 @@ def load_recipient(path):
 def load_sign_identity(path):
     data = _read_json(path)
     if data.get("type") != SIGN_IDENTITY_TYPE:
-        raise ValueError("not a aurelion ML-DSA-65 signing identity")
+        raise ValueError("not a xwing ML-DSA-65 signing identity")
     seed = _decode(data["seed"])
     expected = _decode(data["public"])
     pair = SignKeyPair.from_seed_bytes(seed)
@@ -187,5 +187,5 @@ def load_sign_identity(path):
 def load_signer_public(path):
     data = _read_json(path)
     if data.get("type") != SIGNER_TYPE:
-        raise ValueError("not a aurelion ML-DSA-65 signer public key")
+        raise ValueError("not a xwing ML-DSA-65 signer public key")
     return MLDSA65PublicKey.from_public_bytes(_decode(data["public"]))

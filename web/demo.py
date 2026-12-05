@@ -10,9 +10,9 @@ from pathlib import Path
 from flask import Flask, Response, abort, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-from aurelion.aurelion import Recipient, format as fmt
-from aurelion.aurelion import core, keys
-from aurelion.aurelion.ml.guard import Guard
+from xwing import Recipient, format as fmt
+from xwing import core, keys
+from xwing.ml.guard import Guard
 
 MAX_BODY = 512 * 1024
 PUBLIC_KEY_SIZE = 1216

@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from aurelion.xwing import (
+from xwing.xwing import (
     CIPHERTEXT_SIZE,
     LABEL,
     MLKEM_CIPHERTEXT_SIZE,

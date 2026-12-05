@@ -9,10 +9,10 @@ from pathlib import Path
 import cbor2
 import numpy as np
 
-from aurelion import AAD, KeyPair, Recipient, SignKeyPair, decrypt, encrypt, format as fmt, keys
-from aurelion import core
-from aurelion.ml.guard import Guard
-from aurelion.xwing import XWingPublicKey
+from xwing import AAD, KeyPair, Recipient, SignKeyPair, decrypt, encrypt, format as fmt, keys
+from xwing import core
+from xwing.ml.guard import Guard
+from xwing.xwing import XWingPublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 WHITELIST = (
@@ -70,7 +70,7 @@ class Campaign:
         self.seed = seed
         self.temporary = tempfile.TemporaryDirectory(prefix="xwing-redteam-")
         self.root = Path(self.temporary.name)
-        derive = lambda tag: hashlib.sha256(f"aurelion-{seed}-{tag}".encode()).digest()
+        derive = lambda tag: hashlib.sha256(f"xwing-{seed}-{tag}".encode()).digest()
         self.identities = [KeyPair.from_seed_bytes(derive(f"recipient-{i}")) for i in range(4)]
         self.alice, self.bob = self.identities[0], self.identities[1]
         self.signer = SignKeyPair.from_seed_bytes(derive("signer-good"))
@@ -90,7 +90,7 @@ class Campaign:
     def make_package(self, name, payload, signer=None, recipients=None, chunk_size=4096):
         source = self.root / (name + ".src")
         source.write_bytes(payload)
-        target = self.root / (name + ".aurelion")
+        target = self.root / (name + ".xwing")
         encrypt(
             source,
             target,
@@ -107,7 +107,7 @@ class Campaign:
     def make_passphrase_package(self):
         source = self.root / "passphrase.src"
         source.write_bytes(b"passphrase payload")
-        target = self.root / "passphrase.aurelion"
+        target = self.root / "passphrase.xwing"
         encrypt(source, target, [Recipient.from_passphrase("hunter2")])
         return target
 
@@ -123,7 +123,7 @@ class Campaign:
 
     def attempt(self, name, data, identity=None, passphrase=None, verifier=None, expected=WHITELIST):
         self.counter += 1
-        path = self.root / f"attack-{self.counter}.aurelion"
+        path = self.root / f"attack-{self.counter}.xwing"
         path.write_bytes(data)
         output = self.root / f"attack-{self.counter}.out"
         try:
@@ -146,7 +146,7 @@ class Campaign:
             detail = "attack unexpectedly succeeded"
         if output.exists():
             output.unlink()
-        leftovers = list(self.root.glob(".aurelion-*"))
+        leftovers = list(self.root.glob(".xwing-*"))
         if leftovers:
             passed = False
             detail += "; leftover temp files"
@@ -155,7 +155,7 @@ class Campaign:
 
     def expect_success(self, name, data, identity=None, passphrase=None, verifier=None, expected_plain=None):
         self.counter += 1
-        path = self.root / f"success-{self.counter}.aurelion"
+        path = self.root / f"success-{self.counter}.xwing"
         path.write_bytes(data)
         output = self.root / f"success-{self.counter}.out"
         try:
@@ -419,7 +419,7 @@ class Campaign:
         sentinel.write_bytes(b"DO NOT TOUCH")
         data = bytearray(self.data(self.base))
         data[-1] ^= 1
-        attacked = self.root / "sentinel.aurelion"
+        attacked = self.root / "sentinel.xwing"
         attacked.write_bytes(data)
         try:
             decrypt(attacked, sentinel, identity=self.alice)
@@ -436,7 +436,7 @@ class Campaign:
         for generation in range(generations):
             scored = []
             for individual in population:
-                path = self.root / "fuzz-candidate.aurelion"
+                path = self.root / "fuzz-candidate.xwing"
                 path.write_bytes(individual)
                 risk = guard.score(path)["risk"]
                 try:

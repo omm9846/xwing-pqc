@@ -1,85 +1,74 @@
-# XWing
+# XWing — Open-Source Post-Quantum File Encryption (X-Wing KEM, ML-KEM-768, ML-DSA-65)
 
-**XWing** is an experimental post-quantum file-packaging and recipient-delivery prototype.
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](.python-version)
+[![Security CI](https://github.com/omm9846/xwing-pqc/actions/workflows/security.yml/badge.svg)](https://github.com/omm9846/xwing-pqc/actions/workflows/security.yml)
 
-It currently combines:
-- AES-256-GCM for payload encryption;
-- X-Wing (ML-KEM-768 + X25519) for recipient key encapsulation;
-- ML-DSA-65 for optional package signatures;
-- Argon2id for optional passphrase recipients.
+**XWing is an open-source post-quantum cryptography (PQC) file-encryption prototype.** It packages a file into one container that only intended recipients can open, using the **X-Wing hybrid KEM** (ML-KEM-768 + X25519), **AES-256-GCM** authenticated encryption, optional **ML-DSA-65** signatures, and **Argon2id** passphrase recipients.
 
-> **Security status: research prototype.** XWing has not received an independent cryptographic audit, formal verification, or FIPS 140-3 validation. Do not use it to protect production secrets or safety-critical assets. The package format and key-management model may change.
+> [!WARNING]
+> **Research software — not production-ready.** XWing has not had an independent cryptographic audit, formal verification, FIPS 140-3 validation, or a complete interoperability review. Do not use it for production secrets, regulated data, or safety-critical systems. Passing tests does not prove cryptographic security.
 
-### Security fixes
+## What it does
 
-- X-Wing decapsulation is now deterministic with implicit rejection; malformed or non-canonical ciphertexts are rejected consistently. Independent test vectors have not been checked yet.
-- Package signatures are verified before plaintext is written to disk; an invalid signature leaves no output file.
-- Argon2id parameters are fixed, eliminating attacker-controlled memory/time/parallelism settings.
-- The ML guard model is pinned and verified by SHA-256; the model path is fixed, and user-supplied model paths are not accepted.
+- Encrypts any file into a single `.xwing` package with a fresh random 256-bit data key.
+- Wraps that key for each recipient: an **X-Wing public key** (hybrid post-quantum KEM) or an **Argon2id passphrase**.
+- Optionally signs the package with **ML-DSA-65** (Dilithium); signatures are verified before plaintext is written.
+- Encrypts in authenticated chunks and binds format metadata to prevent tampering.
+- Ships a CLI, a red-team harness, and a local browser inspector. The HTTP demo is intentionally disabled.
 
-> **Warning: do not send private seeds to any web service.** Identity JSON files contain raw seed material; keep all cryptographic operations local. The CLI is the only supported path for real keys and real data.
+XWing is designed for **quantum-safe file encryption**, **post-quantum secure file sharing**, and research into **hybrid post-quantum cryptography** built on **NIST FIPS 203 (ML-KEM)** and **NIST FIPS 204 (ML-DSA)**.
 
-## Public research demo
+## Keywords
 
-A public research demo is deployed at https://xwing-beta.vercel.app. **All submissions are public**: anything you post to it, including plaintext, public keys, and the seeds accepted by `/decrypt`, must be treated as exposed. `/decrypt` accepting a seed is a demo-only convenience so the demo can be exercised without server-side key custody; it is not a supported key-management model. Never send a real private key to any web service.
+`post-quantum cryptography` · `quantum-safe encryption` · `quantum-resistant` · `PQC` · `X-Wing KEM` · `ML-KEM-768` · `Kyber` · `ML-DSA-65` · `Dilithium` · `X25519` · `hybrid KEM` · `AES-256-GCM` · `Argon2id` · `file encryption` · `end-to-end encryption` · `NIST FIPS 203` · `NIST FIPS 204` · `cryptography` · `cybersecurity` · `privacy` · `open source`
 
-The demo enforces a demo-grade in-memory sliding-window rate limit of 100 requests per 60 seconds per client IP. The limit is per serverless instance only: it is not shared across instances, resets on restart, and is no substitute for authentication, authorization, or an edge/WAF rate limit.
-
-## Name clarification
-
-The product is named **XWing**. Its key-establishment component uses the separate X-Wing hybrid KEM construction. The shared name is intentional in this prototype, but may create search, standards, trademark, and product-confusion issues; it must not be represented as an official implementation or endorsement by the X-Wing authors or IETF.
-
-## Development
-
-The Python project is in `aurelion/`.
+## Quick start
 
 ```bash
-cd aurelion
-python -m venv .venv
-# Activate the virtual environment, then:
+git clone https://github.com/omm9846/xwing-pqc.git
+cd xwing-pqc
+python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
+
+python -m xwing keygen --out alice.id.json --public alice.pub.json
+python -m xwing sign-keygen --out release.id.json --public release.pub.json
+python -m xwing encrypt -r alice.pub.json --sign release.id.json -i file.zip -o file.zip.xwing
+python -m xwing inspect -i file.zip.xwing
+python -m xwing decrypt -i file.zip.xwing -I alice.id.json --verify release.pub.json --require-signature -o file.zip
 ```
 
-The CLI is currently invoked as:
+Identity files contain raw key material. Treat them as private keys, keep them local, and never send them to a web service.
+
+## Verify
 
 ```bash
-PYTHONPATH=. python -m aurelion --help
-```
-
-## Basic use
-
-```bash
-PYTHONPATH=. python -m aurelion keygen --out alice.id.json --public alice.pub.json
-PYTHONPATH=. python -m aurelion sign-keygen --out release.id.json --public release.pub.json
-PYTHONPATH=. python -m aurelion encrypt -r alice.pub.json --sign release.id.json -i release.zip -o release.zip.xwing
-PYTHONPATH=. python -m aurelion inspect -i release.zip.xwing
-PYTHONPATH=. python -m aurelion decrypt -i release.zip.xwing -I alice.id.json --verify release.pub.json --require-signature -o release.zip
-```
-
-Private identity JSON files contain raw seed material. Protect them as private keys: restrict filesystem permissions, encrypt backups, and never commit them to source control. The current implementation does not yet provide encrypted identity files or enterprise key custody.
-
-For packages with multiple passphrase recipients, inspect the package and select the intended stanza with `--passphrase-recipient-id`. Use `--passphrase-stdin` on decrypt to read the passphrase from standard input instead of putting it in shell history or a process argument.
-
-## Security boundaries
-
-- ML-based guard scoring is heuristic triage only. It is not authentication, malware detection assurance, or a replacement for cryptographic verification.
-- Signature verification establishes possession of a signing key, not the human or organization identity behind it. Verify signer fingerprints through an independent trusted channel.
-- X-Wing is a hybrid KEM; X25519 is not post-quantum. The post-quantum component is relied upon against a future cryptographically relevant quantum adversary.
-- Archived ciphertext does not provide forward secrecy against later compromise of a recipient's long-term private key.
-- Python-level memory handling cannot promise reliable zeroization.
-- The web demo at https://xwing-beta.vercel.app is a public research prototype: all submissions are public, and it must not be used with real keys or sensitive files. The library's built-in `aurelion/service/app.py` remains disabled (all endpoints return 503) pending a proper identity, key-custody, authorization, and deployment design.
-
-## Red-team testing
-
-Run the deterministic mutation campaign from the project directory:
-
-```bash
+PYTHONPATH=. python -m unittest discover -s tests -v
 PYTHONPATH=. python -m redteam.hammer
+PYTHONPATH=. python -m redteam.mathematical
 ```
 
-A passing local test or mutation campaign is not proof of cryptographic security. Add independent test vectors, coverage-guided fuzzing, cross-implementation interoperability tests, and third-party review before any production claim.
+## FAQ
+
+**Is XWing quantum-safe?** Its key exchange uses the X-Wing hybrid KEM, combining ML-KEM-768 (post-quantum) with X25519 (classical). X25519 is not post-quantum; it is retained for defence in depth.
+
+**Does XWing work with Kyber, ML-KEM, Dilithium, or ML-DSA?** Yes. It uses ML-KEM-768 (the standardized successor to Kyber) and ML-DSA-65 (the standardized successor to Dilithium).
+
+**Is XWing production-ready?** No. It is experimental research software pending an independent audit and real key management.
+
+**Can it encrypt large files?** Yes, files are processed in authenticated chunks, but the container format is still a prototype.
+
+**Is there a web demo?** The HTTP service is deliberately disabled; a static local inspector is provided under `site/`.
+
+## Security
+
+See [SECURITY.md](SECURITY.md). Report vulnerabilities privately as described there. This project is a **post-quantum cryptography research prototype**, not a certified or audited product.
 
 ## License
 
-No license has been selected yet. All rights reserved by default until a license is added.
+Apache License 2.0 — see [LICENSE](LICENSE).
+
+---
+
+Made by the maker of [EnsoTrade](https://ensotrade.tech).  
+**Om Soni** · [LinkedIn](https://www.linkedin.com/in/om-soni-b78532313/)

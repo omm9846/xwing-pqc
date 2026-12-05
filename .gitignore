@@ -21,7 +21,7 @@ env/
 *.key
 
 # Generated encrypted packages and test artifacts
-*.aurelion
+*.xwing
 *.xwing
 *.out
 .vercel

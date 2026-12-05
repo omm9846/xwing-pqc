@@ -12,10 +12,10 @@ Contributions are welcome, especially reproducible tests, interoperability work,
 
 ## Development
 
-The Python project is under `aurelion/`.
+The Python project is under `xwing/`.
 
 ```bash
-cd aurelion
+cd xwing
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt

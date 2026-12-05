@@ -11,10 +11,10 @@ from unittest.mock import MagicMock, patch
 import joblib
 import numpy as np
 
-from aurelion import KeyPair, Recipient, encrypt
-from aurelion.cli import build_parser, main
-from aurelion.ml import guard as guard_module
-from aurelion.ml.guard import (
+from xwing import KeyPair, Recipient, encrypt
+from xwing.cli import build_parser, main
+from xwing.ml import guard as guard_module
+from xwing.ml.guard import (
     DEFAULT_MODEL_PATH,
     FEATURE_NAMES,
     RETRAINED_MODEL_PATH,
@@ -132,7 +132,7 @@ class Round2GuardTests(unittest.TestCase):
         arguments = build_parser().parse_args(["guard-train"])
         self.assertEqual(arguments.out, RETRAINED_MODEL_PATH)
         self.assertNotEqual(RETRAINED_MODEL_PATH, DEFAULT_MODEL_PATH)
-        with patch("aurelion.ml.train_guard.train", return_value={"ok": True}) as fake_train:
+        with patch("xwing.ml.train_guard.train", return_value={"ok": True}) as fake_train:
             with contextlib.redirect_stdout(io.StringIO()):
                 status = main(["guard-train", "--samples", "1"])
         self.assertEqual(status, 0)
@@ -141,7 +141,7 @@ class Round2GuardTests(unittest.TestCase):
     def test_conflicting_passphrase_flags_rejected_for_encrypt_and_decrypt(self):
         source = self.write("plain.bin", b"passphrase conflict payload")
         for command in (
-            ["encrypt", "-i", os.fspath(source), "-o", os.fspath(self.directory / "out.aurelion"), "-p", "secret", "--passphrase-stdin"],
+            ["encrypt", "-i", os.fspath(source), "-o", os.fspath(self.directory / "out.xwing"), "-p", "secret", "--passphrase-stdin"],
             ["decrypt", "-i", os.fspath(source), "-o", os.fspath(self.directory / "out.bin"), "-p", "secret", "--passphrase-stdin"],
             ["decrypt", "-i", os.fspath(source), "-o", os.fspath(self.directory / "out.bin"), "-p", "", "--passphrase-stdin"],
         ):
@@ -154,7 +154,7 @@ class Round2GuardTests(unittest.TestCase):
             self.assertNotIn("command-line passphrases", stderr.getvalue())
 
     def test_stdin_passphrase_strips_exactly_one_newline(self):
-        from aurelion.cli import _passphrase_from_stdin
+        from xwing.cli import _passphrase_from_stdin
 
         for raw, expected in [
             ("secret\n", "secret"),
@@ -166,7 +166,7 @@ class Round2GuardTests(unittest.TestCase):
                 self.assertEqual(_passphrase_from_stdin(), expected)
 
         source = self.write("secret.bin", b"one trailing newline is the passphrase")
-        package = self.directory / "secret.aurelion"
+        package = self.directory / "secret.xwing"
         with patch("sys.stdin", io.StringIO("pw\n\n")), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(
                 main(["encrypt", "-i", os.fspath(source), "-o", os.fspath(package), "--passphrase-stdin"]),
@@ -190,7 +190,7 @@ class Round2GuardTests(unittest.TestCase):
         identity_file = self.directory / "alice.id.json"
         identity.save(os.fspath(identity_file), os.fspath(self.directory / "alice.pub.json"))
         source = self.write("guarded.bin", b"guard advisory payload")
-        package = self.directory / "guarded.aurelion"
+        package = self.directory / "guarded.xwing"
         encrypt(source, package, [Recipient.from_public_bytes(identity.public_bytes())])
         output = self.directory / "guarded.out"
 

@@ -22,7 +22,7 @@
   ],
   "functions": {
     "web/demo.py": {
-      "excludeFiles": "{aurelion/tests/**,aurelion/redteam/**,**/__pycache__/**,.vercel/**,**/*.pyc,**/*.pyo}"
+      "excludeFiles": "{tests/**,redteam/**,**/__pycache__/**,.vercel/**,**/*.pyc,**/*.pyo}"
     }
   }
 }

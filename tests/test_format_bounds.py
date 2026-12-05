@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from aurelion import AAD
-from aurelion import format as fmt
+from xwing import AAD
+from xwing import format as fmt
 
 
 class FormatBoundsTests(unittest.TestCase):
@@ -34,7 +34,7 @@ class FormatBoundsTests(unittest.TestCase):
             fmt.DEFAULT_CHUNK_SIZE,
             0,
         )
-        path = self.directory / "crafted.aurelion"
+        path = self.directory / "crafted.xwing"
         path.write_bytes(fmt.finish_header(prefix, bytes(fmt.MAC_SIZE)))
         with open(path, "rb") as handle:
             return fmt.parse_header(handle)

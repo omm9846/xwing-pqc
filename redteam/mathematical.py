@@ -1,4 +1,4 @@
-"""Mathematically motivated adversarial tests for the AURELION crypto package.
+"""Mathematically motivated adversarial tests for the XWing crypto package.
 
 Run from the repository root with PYTHONPATH=. :
 
@@ -21,7 +21,7 @@ from pathlib import Path
 import cbor2
 from argon2.low_level import Type as Argon2Type, hash_secret_raw
 
-from aurelion import (
+from xwing import (
     AAD,
     KeyPair,
     Recipient,
@@ -31,8 +31,8 @@ from aurelion import (
     decrypt,
     encrypt,
 )
-from aurelion import core, format as fmt, keys
-from aurelion.xwing import LABEL, _combiner
+from xwing import core, format as fmt, keys
+from xwing.xwing import LABEL, _combiner
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -197,7 +197,7 @@ class Harness:
     def __init__(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="xwing-math-")
         self.root = Path(self.temporary.name)
-        derive = lambda tag: hashlib.sha256(f"aurelion-math-{tag}".encode()).digest()
+        derive = lambda tag: hashlib.sha256(f"xwing-math-{tag}".encode()).digest()
         self.alice = KeyPair.from_seed_bytes(derive("alice"))
         self.bob = KeyPair.from_seed_bytes(derive("bob"))
         self.signer = SignKeyPair.from_seed_bytes(derive("signer"))
@@ -281,7 +281,7 @@ class Harness:
         passphrase_key_id=None,
     ):
         self.counter += 1
-        package = self.path(f"attack-{self.counter}.aurelion")
+        package = self.path(f"attack-{self.counter}.xwing")
         output = self.path(f"attack-{self.counter}.out")
         package.write_bytes(data)
         detail = ""
@@ -303,7 +303,7 @@ class Harness:
         else:
             passed = False
             detail = "attack unexpectedly succeeded"
-        leftovers = list(self.root.glob(".aurelion-*"))
+        leftovers = list(self.root.glob(".xwing-*"))
         if leftovers:
             passed = False
             detail += "; leftover temp files"
@@ -313,7 +313,7 @@ class Harness:
         self, name, data, identity=None, passphrase=None, verifier=None, expected_plain=None
     ):
         self.counter += 1
-        package = self.path(f"control-{self.counter}.aurelion")
+        package = self.path(f"control-{self.counter}.xwing")
         output = self.path(f"control-{self.counter}.out")
         package.write_bytes(data)
         try:
@@ -830,7 +830,7 @@ def argon2_resource_math(h):
         expected_plain=plaintext,
     )
 
-    timed_package = h.path("argon2-timed.aurelion")
+    timed_package = h.path("argon2-timed.xwing")
     timed_output = h.path("argon2-timed.out")
     elapsed = []
     for _ in range(3):
@@ -1134,9 +1134,9 @@ def error_oracle(h):
     records = []
     source = h.path("oracle.src")
     source.write_bytes(b"timing oracle" * 4)
-    passphrase_package = h.path("oracle-pass.aurelion")
+    passphrase_package = h.path("oracle-pass.xwing")
     encrypt(source, passphrase_package, [Recipient.from_passphrase("oracle-secret")])
-    xwing_package = h.path("oracle-xwing.aurelion")
+    xwing_package = h.path("oracle-xwing.xwing")
     encrypt(source, xwing_package, [Recipient.from_public_bytes(h.alice.public_bytes())])
 
     dek = os.urandom(32)
@@ -1185,7 +1185,7 @@ def error_oracle(h):
     }
     medians = {}
     for name, (data, options, runs) in scenarios.items():
-        package_path = h.path(f"oracle-{name}.aurelion")
+        package_path = h.path(f"oracle-{name}.xwing")
         output_path = h.path(f"oracle-{name}.out")
         package_path.write_bytes(data)
         samples = []
