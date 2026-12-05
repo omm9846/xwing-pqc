@@ -2,7 +2,6 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](.python-version)
-[![Security CI](https://github.com/omm9846/xwing-pqc/actions/workflows/security.yml/badge.svg)](https://github.com/omm9846/xwing-pqc/actions/workflows/security.yml)
 
 **XWing is an open-source post-quantum cryptography (PQC) file-encryption tool.** It packages a file into one container that only intended recipients can open, using the **X-Wing hybrid KEM** (ML-KEM-768 + X25519), **AES-256-GCM** authenticated encryption, optional **ML-DSA-65** signatures, and **Argon2id** passphrase recipients.
 
